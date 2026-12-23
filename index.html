@@ -1,0 +1,2009 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dashboard RFK &amp; Realisasi Anggaran APBD</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap');
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+    }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+    .drag-active {
+      outline: 3px dashed #2563eb;
+      outline-offset: -8px;
+      background-color: rgba(239, 246, 255, 0.92);
+    }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #f1f5f9; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+    @media print {
+      @page { size: A4 landscape; margin: 10mm; }
+      .no-print, #printModal, #detailModal, #toastContainer, #dropOverlay { display: none !important; }
+      body { background: #ffffff !important; color: #0f172a !important; font-size: 11px !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      header { position: static !important; background: #0f172a !important; color: #ffffff !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; padding: 10px 16px !important; }
+      main { max-width: 100% !important; padding: 10px 0 !important; }
+      section, .rounded-2xl, .rounded-xl, tr { break-inside: avoid; page-break-inside: avoid; }
+      .shadow-sm, .shadow-md, .shadow-lg, .shadow-2xl { box-shadow: none !important; }
+      canvas { max-width: 100% !important; }
+      table { font-size: 10px !important; }
+      th, td { padding: 4px 6px !important; }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Drag & Drop Overlay -->
+  <div id="dropOverlay" class="hidden fixed inset-0 z-50 bg-blue-900/30 backdrop-blur-sm flex items-center justify-center p-6 pointer-events-none">
+    <div class="bg-white rounded-2xl shadow-2xl border-2 border-dashed border-blue-500 px-10 py-12 text-center max-w-md">
+      <div class="mx-auto w-14 h-14 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center mb-4">
+        <i data-lucide="file-spreadsheet" class="w-7 h-7"></i>
+      </div>
+      <h3 class="text-lg font-bold text-slate-900">Lepaskan File Excel / CSV di Sini</h3>
+      <p class="text-sm text-slate-500 mt-1">Dashboard akan otomatis membaca semua sheet &amp; memperbarui grafik.</p>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm"></div>
+
+  <!-- Top Navigation / Executive Header -->
+  <header class="bg-gradient-to-r from-slate-950 via-slate-900 to-blue-950 text-white border-b border-slate-800 sticky top-0 z-30 shadow-md">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5">
+      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+        <!-- Brand & Active Info -->
+        <div class="flex items-start sm:items-center gap-3 min-w-0">
+          <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-400 to-amber-600 text-slate-950 flex items-center justify-center shrink-0 shadow-sm">
+            <i data-lucide="landmark" class="w-5 h-5"></i>
+          </div>
+          <div class="min-w-0">
+            <div class="flex flex-wrap items-center gap-2">
+              <h1 class="text-base sm:text-lg font-bold tracking-tight text-white truncate">Executive Dashboard RFK &amp; APBD</h1>
+              <span id="periodBadge" class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-400/15 text-amber-300 border border-amber-400/30">
+                s.d. November 2026
+              </span>
+            </div>
+            <p id="reportSubtitle" class="text-xs text-slate-300 truncate mt-0.5">
+              File: rekap_sementara sd Nov 2026.xlsx &bull; Kabupaten Tulungagung T.A. 2026
+            </p>
+          </div>
+        </div>
+
+        <!-- Action Controls -->
+        <div class="flex flex-wrap items-center gap-2 no-print">
+          <!-- Target Serapan Selector -->
+          <div class="flex items-center gap-1.5 bg-slate-800/90 rounded-lg px-2.5 py-1.5 border border-slate-700" title="Target serapan acuan pimpinan">
+            <i data-lucide="target" class="w-4 h-4 text-amber-400 shrink-0"></i>
+            <label for="targetSelect" class="text-xs text-slate-300 hidden sm:inline">Target:</label>
+            <select id="targetSelect" class="bg-transparent text-xs sm:text-sm font-semibold text-white focus:outline-none cursor-pointer pr-1">
+              <option value="75" class="text-slate-900">75%</option>
+              <option value="80" class="text-slate-900">80%</option>
+              <option value="85" selected class="text-slate-900">85%</option>
+              <option value="90" class="text-slate-900">90%</option>
+              <option value="95" class="text-slate-900">95%</option>
+            </select>
+          </div>
+
+          <!-- Sheet Selector -->
+          <div class="flex items-center gap-1.5 bg-slate-800/90 rounded-lg px-2.5 py-1.5 border border-slate-700">
+            <i data-lucide="layers" class="w-4 h-4 text-blue-300 shrink-0"></i>
+            <label for="sheetSelect" class="sr-only">Pilih Sheet</label>
+            <select id="sheetSelect" class="bg-transparent text-xs sm:text-sm font-medium text-white focus:outline-none cursor-pointer pr-1">
+            </select>
+          </div>
+
+          <!-- Upload Button -->
+          <label for="fileInput" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold bg-blue-600 hover:bg-blue-500 text-white shadow-sm cursor-pointer transition-colors">
+            <i data-lucide="upload" class="w-4 h-4"></i>
+            <span>Upload Excel</span>
+          </label>
+          <input id="fileInput" type="file" accept=".xlsx,.xls,.csv" class="hidden" />
+
+          <!-- Print / PDF -->
+          <button id="printBtn" type="button" title="Cetak / Simpan PDF Laporan Pimpinan" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs sm:text-sm font-medium bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 transition-colors">
+            <i data-lucide="printer" class="w-4 h-4 text-slate-300"></i>
+            <span class="hidden sm:inline">Cetak</span>
+          </button>
+
+          <!-- Export CSV -->
+          <button id="exportCsvBtn" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs sm:text-sm font-medium bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 transition-colors">
+            <i data-lucide="download" class="w-4 h-4 text-slate-300"></i>
+            <span class="hidden md:inline">Export CSV</span>
+          </button>
+
+          <!-- Reset Data -->
+          <button id="resetBtn" type="button" title="Kembalikan ke data bawaan" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs sm:text-sm font-medium bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 transition-colors">
+            <i data-lucide="rotate-ccw" class="w-4 h-4 text-slate-300"></i>
+            <span class="hidden lg:inline">Reset</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+    <!-- Compact Upload Hint (Dismissible) -->
+    <div id="uploadBanner" class="no-print bg-blue-50 border border-blue-200 rounded-xl px-4 py-2.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-xs text-blue-900">
+      <div class="flex items-center gap-2">
+        <i data-lucide="sparkles" class="w-4 h-4 text-blue-600 shrink-0"></i>
+        <span><strong>Mode Otomatis:</strong> Tarik &amp; lepas file <code class="bg-blue-100 px-1 rounded">.xlsx</code> / <code class="bg-blue-100 px-1 rounded">.csv</code> baru kapan saja untuk memperbarui ringkasan eksekutif &amp; grafik.</span>
+      </div>
+      <div class="flex items-center gap-2 shrink-0">
+        <button id="triggerUploadBtn" type="button" class="px-2.5 py-1 rounded-md bg-blue-600 text-white hover:bg-blue-700 font-semibold transition-colors">Pilih File Baru</button>
+        <button id="dismissBannerBtn" type="button" aria-label="Tutup banner" class="p-1 rounded-md text-blue-500 hover:bg-blue-100"><i data-lucide="x" class="w-3.5 h-3.5"></i></button>
+      </div>
+    </div>
+
+    <!-- Executive Decision Brief Panel -->
+    <section aria-label="Ringkasan Eksekutif Pimpinan" class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+      <div class="px-5 py-3.5 bg-slate-50 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <span class="w-2.5 h-2.5 rounded-full bg-amber-500 animate-pulse" id="execStatusDot"></span>
+          <h2 class="text-sm sm:text-base font-bold text-slate-900">Ringkasan Eksekutif &amp; Rekomendasi Keputusan</h2>
+        </div>
+        <span id="execOverallBadge" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800 border border-amber-200 self-start sm:self-auto">
+          Status: Perlu Akselerasi
+        </span>
+      </div>
+      <div id="execBriefGrid" class="p-5 grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <!-- Populated dynamically by renderExecutiveBrief() -->
+      </div>
+    </section>
+
+    <!-- KPI Cards Grid -->
+    <section aria-label="Ringkasan Utama" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <!-- KPI 1: Pagu Anggaran -->
+      <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Total Pagu Anggaran</span>
+          <span class="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center">
+            <i data-lucide="wallet" class="w-4 h-4"></i>
+          </span>
+        </div>
+        <div id="kpiPaguShort" class="text-2xl font-extrabold text-slate-900 mt-2 tabular-nums">Rp 0</div>
+        <div id="kpiPaguFull" class="text-xs text-slate-500 mt-1 tabular-nums truncate">Rp 0</div>
+        <div class="mt-3 pt-3 border-t border-slate-100 flex items-center justify-between text-xs">
+          <span class="text-slate-500">Jumlah OPD</span>
+          <span id="kpiCount" class="font-semibold text-slate-800 tabular-nums">0 OPD</span>
+        </div>
+      </div>
+
+      <!-- KPI 2: Realisasi Keuangan -->
+      <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Realisasi Keuangan</span>
+          <span class="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
+            <i data-lucide="trending-up" class="w-4 h-4"></i>
+          </span>
+        </div>
+        <div class="flex items-baseline gap-2 mt-2">
+          <span id="kpiRealShort" class="text-2xl font-extrabold text-slate-900 tabular-nums">Rp 0</span>
+          <span id="kpiPctKeuBadge" class="text-xs font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 tabular-nums">0%</span>
+        </div>
+        <div id="kpiRealFull" class="text-xs text-slate-500 mt-1 tabular-nums truncate">Rp 0</div>
+        <div class="mt-3 pt-3 border-t border-slate-100">
+          <div class="w-full bg-slate-100 rounded-full h-2 overflow-hidden">
+            <div id="kpiKeuBar" class="bg-emerald-500 h-2 rounded-full transition-all duration-500" style="width: 0%"></div>
+          </div>
+          <div id="kpiBulanIni" class="text-xs text-slate-500 mt-1.5 tabular-nums">Bulan ini: -</div>
+        </div>
+      </div>
+
+      <!-- KPI 3: Sisa Anggaran -->
+      <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Sisa Anggaran</span>
+          <span class="w-8 h-8 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center">
+            <i data-lucide="piggy-bank" class="w-4 h-4"></i>
+          </span>
+        </div>
+        <div class="flex items-baseline gap-2 mt-2">
+          <span id="kpiSisaShort" class="text-2xl font-extrabold text-slate-900 tabular-nums">Rp 0</span>
+          <span id="kpiPctSisaBadge" class="text-xs font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 tabular-nums">0%</span>
+        </div>
+        <div id="kpiSisaFull" class="text-xs text-slate-500 mt-1 tabular-nums truncate">Rp 0</div>
+        <button id="btnShowLowOpd" type="button" title="Klik untuk melihat daftar OPD serapan di bawah 50%" class="w-full mt-3 pt-3 border-t border-slate-100 flex items-center justify-between text-xs group cursor-pointer rounded-md hover:bg-rose-50/70 px-1.5 -mx-1.5 py-1 transition-colors">
+          <span class="text-slate-500 group-hover:text-rose-700 underline decoration-dotted underline-offset-2">OPD Serapan &lt; 50%</span>
+          <span id="kpiLowCount" class="font-semibold text-rose-600 tabular-nums">0 OPD</span>
+        </button>
+      </div>
+
+      <!-- KPI 4: Realisasi Fisik -->
+      <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Realisasi Fisik</span>
+          <span class="w-8 h-8 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center">
+            <i data-lucide="check-circle-2" class="w-4 h-4"></i>
+          </span>
+        </div>
+        <div class="flex items-baseline gap-2 mt-2">
+          <span id="kpiFisikVal" class="text-2xl font-extrabold text-slate-900 tabular-nums">0%</span>
+          <span id="kpiDeviasiBadge" class="text-xs font-semibold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 tabular-nums">Deviasi: 0%</span>
+        </div>
+        <div id="kpiFisikSub" class="text-xs text-slate-500 mt-1">Rata-rata capaian fisik</div>
+        <div class="mt-3 pt-3 border-t border-slate-100">
+          <div class="w-full bg-slate-100 rounded-full h-2 overflow-hidden">
+            <div id="kpiFisikBar" class="bg-indigo-500 h-2 rounded-full transition-all duration-500" style="width: 0%"></div>
+          </div>
+          <button id="btnShowHighOpd" type="button" title="Klik untuk melihat daftar OPD serapan 75% ke atas" class="mt-1.5 text-xs text-slate-500 hover:text-emerald-700 hover:bg-emerald-50/70 rounded-md px-1.5 -mx-1.5 py-0.5 tabular-nums cursor-pointer inline-flex items-center gap-1 transition-colors">
+            <span id="kpiHighCount" class="underline decoration-dotted underline-offset-2">Serapan &ge; 75%: 0 OPD</span>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Filter Bar -->
+    <section class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
+      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <!-- Search & Category -->
+        <div class="flex flex-col sm:flex-row sm:items-center gap-3 flex-1">
+          <div class="relative flex-1 max-w-md">
+            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+            <input id="searchInput" type="text" placeholder="Cari nama Dinas, Badan, atau Kecamatan..." class="w-full pl-9 pr-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white transition-all" />
+          </div>
+
+          <div class="flex flex-wrap items-center gap-1.5" id="categoryPills">
+            <button type="button" data-cat="ALL" class="cat-pill px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-900 text-white transition-colors">Semua</button>
+            <button type="button" data-cat="Dinas" class="cat-pill px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 transition-colors">Dinas</button>
+            <button type="button" data-cat="Badan" class="cat-pill px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 transition-colors">Badan</button>
+            <button type="button" data-cat="Kecamatan" class="cat-pill px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 transition-colors">Kecamatan</button>
+            <button type="button" data-cat="Sekretariat / Inspektorat / Lainnya" class="cat-pill px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 transition-colors">Sekretariat &amp; Lainnya</button>
+          </div>
+        </div>
+
+        <!-- Status & Sub-unit Toggle -->
+        <div class="flex flex-wrap items-center gap-3">
+          <div class="flex items-center gap-1.5">
+            <label for="statusSelect" class="text-xs font-medium text-slate-500">Status:</label>
+            <select id="statusSelect" class="text-xs sm:text-sm bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500">
+              <option value="ALL">Semua Serapan</option>
+              <option value="HIGH">Tinggi (&ge; 75%)</option>
+              <option value="MED">Sedang (50% - 74,9%)</option>
+              <option value="LOW">Rendah (&lt; 50%)</option>
+            </select>
+          </div>
+
+          <label id="subUnitToggleWrap" class="inline-flex items-center gap-2 text-xs font-medium text-slate-600 cursor-pointer select-none">
+            <input id="showSubUnits" type="checkbox" class="rounded border-slate-300 text-blue-600 focus:ring-blue-500" />
+            <span>Tampilkan Bagian Setda</span>
+          </label>
+        </div>
+      </div>
+    </section>
+
+    <!-- Charts Grid -->
+    <section class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <!-- Chart 1: Top 10 Pagu vs Realisasi -->
+      <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm">
+        <div class="flex items-center justify-between mb-4">
+          <div>
+            <h3 class="text-sm sm:text-base font-bold text-slate-900">Top 10 Pagu vs Realisasi Keuangan</h3>
+            <p class="text-xs text-slate-500">Perbandingan anggaran &amp; serapan (dalam Miliar Rp)</p>
+          </div>
+          <span class="text-xs font-medium text-slate-400">Top 10</span>
+        </div>
+        <div class="relative h-72">
+          <canvas id="chartTopPagu"></canvas>
+        </div>
+      </div>
+
+      <!-- Chart 2: Realisasi % Keuangan vs Fisik -->
+      <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm">
+        <div class="flex items-center justify-between mb-4 gap-2">
+          <div>
+            <h3 class="text-sm sm:text-base font-bold text-slate-900">Capaian Persentase (%) per OPD</h3>
+            <p class="text-xs text-slate-500">Perbandingan % Realisasi Keuangan &amp; Fisik</p>
+          </div>
+          <select id="pctChartMode" class="text-xs bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 text-slate-700 focus:outline-none">
+            <option value="TOP">10 Tertinggi</option>
+            <option value="BOTTOM">10 Terendah</option>
+          </select>
+        </div>
+        <div class="relative h-72">
+          <canvas id="chartPctCompare"></canvas>
+        </div>
+      </div>
+
+      <!-- Chart 3: Komposisi Kategori -->
+      <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm">
+        <div class="flex items-center justify-between mb-4">
+          <div>
+            <h3 class="text-sm sm:text-base font-bold text-slate-900">Proporsi Pagu per Kategori OPD</h3>
+            <p class="text-xs text-slate-500">Distribusi total pagu anggaran berdasarkan jenis instansi</p>
+          </div>
+        </div>
+        <div class="relative h-72">
+          <canvas id="chartCategory"></canvas>
+        </div>
+      </div>
+
+      <!-- Chart 4: Perbandingan Antar Sheet / Periode -->
+      <div class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm">
+        <div class="flex items-center justify-between mb-4">
+          <div>
+            <h3 class="text-sm sm:text-base font-bold text-slate-900">Perbandingan Antar Sheet / Periode</h3>
+            <p class="text-xs text-slate-500">Progres total Pagu &amp; Realisasi lintas sheet dalam workbook</p>
+          </div>
+        </div>
+        <div class="relative h-72">
+          <canvas id="chartMultiSheet"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- Priority Watchlist for Leadership -->
+    <section class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div>
+          <h3 class="text-sm sm:text-base font-bold text-slate-900">Daftar Prioritas Perhatian Pimpinan</h3>
+          <p class="text-xs text-slate-500">Fokus intervensi cepat berdasarkan sisa dana terbesar, deviasi fisik &amp; keuangan, atau serapan di bawah target</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-1.5 no-print" id="watchlistTabs">
+          <button type="button" data-tab="SISA" class="wl-tab px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-900 text-white transition-colors">Sisa Anggaran Terbesar</button>
+          <button type="button" data-tab="GAP" class="wl-tab px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 transition-colors">Deviasi Fisik &gt; Keu</button>
+          <button type="button" data-tab="LOW" class="wl-tab px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 transition-colors">Di Bawah Target</button>
+        </div>
+      </div>
+      <div id="watchlistGrid" class="p-5 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+      </div>
+    </section>
+
+    <!-- Data Table Section -->
+    <section class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+        <div>
+          <h3 class="text-sm sm:text-base font-bold text-slate-900">Rincian Realisasi per Organisasi / OPD</h3>
+          <p class="text-xs text-slate-500">Klik baris mana saja untuk melihat detail &amp; perbandingan antar periode.</p>
+        </div>
+        <span id="tableCountBadge" class="text-xs font-semibold text-slate-600 bg-slate-100 px-3 py-1 rounded-full self-start sm:self-auto">
+          Menampilkan 0 data
+        </span>
+      </div>
+
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse">
+          <thead>
+            <tr class="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600 uppercase tracking-wider">
+              <th class="px-4 py-3 cursor-pointer hover:bg-slate-100 select-none w-14" data-sort="no">No</th>
+              <th class="px-4 py-3 cursor-pointer hover:bg-slate-100 select-none min-w-[220px]" data-sort="organisasi">Organisasi / OPD</th>
+              <th class="px-4 py-3 cursor-pointer hover:bg-slate-100 select-none text-right" data-sort="pagu">Pagu Anggaran</th>
+              <th class="px-4 py-3 cursor-pointer hover:bg-slate-100 select-none text-right col-rfk-only" data-sort="realIni">Bulan Ini</th>
+              <th class="px-4 py-3 cursor-pointer hover:bg-slate-100 select-none text-right" data-sort="realSd">Realisasi s.d.</th>
+              <th class="px-4 py-3 cursor-pointer hover:bg-slate-100 select-none text-right" data-sort="sisa">Sisa Anggaran</th>
+              <th class="px-4 py-3 cursor-pointer hover:bg-slate-100 select-none text-right w-32" data-sort="pctKeu">% Keu</th>
+              <th class="px-4 py-3 cursor-pointer hover:bg-slate-100 select-none text-right w-28 col-rfk-only" data-sort="pctFisik">% Fisik</th>
+            </tr>
+          </thead>
+          <tbody id="tableBody" class="divide-y divide-slate-100 text-sm">
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Detail Modal -->
+  <div id="detailModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden">
+      <div class="px-6 py-4 border-b border-slate-200 flex items-start justify-between gap-4">
+        <div>
+          <span id="modalCategory" class="text-xs font-semibold uppercase tracking-wider text-blue-600">Dinas</span>
+          <h3 id="modalTitle" class="text-lg font-bold text-slate-900 mt-0.5">Nama OPD</h3>
+        </div>
+        <button id="closeModalBtn" type="button" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div id="modalBody" class="p-6 overflow-y-auto space-y-5 text-sm">
+      </div>
+    </div>
+  </div>
+
+  <!-- Print / Export PDF Modal -->
+  <div id="printModal" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4 no-print">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-lg w-full overflow-hidden">
+      <div class="px-6 py-4 bg-slate-900 text-white flex items-center justify-between gap-4">
+        <div class="flex items-center gap-2.5">
+          <div class="w-8 h-8 rounded-lg bg-amber-400/20 text-amber-300 flex items-center justify-center">
+            <i data-lucide="printer" class="w-4 h-4"></i>
+          </div>
+          <div>
+            <h3 class="text-sm sm:text-base font-bold">Cetak / Simpan PDF Laporan</h3>
+            <p class="text-[11px] text-slate-300">Pilih format cetak yang paling sesuai</p>
+          </div>
+        </div>
+        <button id="closePrintModalBtn" type="button" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div class="p-6 space-y-4 text-sm">
+        <div class="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-2.5">
+          <div class="text-xs font-bold uppercase tracking-wider text-slate-500">Isi Laporan</div>
+          <label class="flex items-center gap-2.5 cursor-pointer text-xs sm:text-sm text-slate-700">
+            <input id="printOptCharts" type="checkbox" checked class="rounded border-slate-300 text-blue-600 focus:ring-blue-500" />
+            <span>Sertakan 4 Grafik Visual (disematkan sebagai gambar tajam)</span>
+          </label>
+          <label class="flex items-center gap-2.5 cursor-pointer text-xs sm:text-sm text-slate-700">
+            <input id="printOptWatchlist" type="checkbox" checked class="rounded border-slate-300 text-blue-600 focus:ring-blue-500" />
+            <span>Sertakan Daftar Prioritas Perhatian Pimpinan</span>
+          </label>
+          <label class="flex items-center gap-2.5 cursor-pointer text-xs sm:text-sm text-slate-700">
+            <input id="printOptTable" type="checkbox" checked class="rounded border-slate-300 text-blue-600 focus:ring-blue-500" />
+            <span>Sertakan Tabel Rincian Lengkap OPD</span>
+          </label>
+        </div>
+
+        <div class="flex items-center justify-between gap-3 bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5">
+          <span class="text-xs font-semibold text-slate-600">Orientasi Kertas</span>
+          <select id="printOptOrientation" class="text-xs sm:text-sm font-medium bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500">
+            <option value="landscape" selected>Landscape (A4 Mendatar)</option>
+            <option value="portrait">Portrait (A4 Tegak)</option>
+          </select>
+        </div>
+
+        <div class="flex flex-col sm:flex-row gap-2.5 pt-1">
+          <button id="downloadPrintableBtn" type="button" class="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold bg-blue-600 hover:bg-blue-700 text-white shadow-sm transition-colors">
+            <i data-lucide="file-down" class="w-4 h-4"></i>
+            <span>Unduh Siap Cetak (.html)</span>
+          </button>
+          <button id="directPrintBtn" type="button" class="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold bg-slate-900 hover:bg-slate-800 text-white transition-colors">
+            <i data-lucide="printer" class="w-4 h-4"></i>
+            <span>Cetak Langsung</span>
+          </button>
+        </div>
+
+        <p class="text-[11px] leading-relaxed text-slate-500 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+          <strong>Tips:</strong> Jika tombol <em>Cetak Langsung</em> tidak membuka dialog printer di pratinjau ini, gunakan <strong>Unduh Siap Cetak (.html)</strong> lalu buka file tersebut di browser untuk langsung mencetak atau simpan sebagai <strong>PDF</strong>.
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. EMBEDDED INITIAL DATA (rekap_sementara sd Nov 2026.xlsx)
+    // =========================================================================
+    const DEFAULT_WORKBOOK_META = {
+      fileName: "rekap_sementara sd Nov 2026.xlsx",
+      defaultSheet: "RFK sd NOVEMBER 2026"
+    };
+
+    const DEFAULT_SHEETS = {"Worksheet": {"sheetName": "Worksheet", "format": "RFK", "title": "REKAPITULASI LAPORAN REALISASI FISIK DAN KEUANGAN PELAKSANAAN PROGRAM/KEGIATAN APBD - KABUPATEN TULUNGAGUNG TAHUN ANGGARAN 2026", "period": "s.d. Mei 2026", "records": [{"no": 1, "organisasi": "Sekretariat Daerah", "kategori": "Sekretariat / Inspektorat / Lainnya", "pagu": 94642049790.0, "realLalu": 21025614489.0, "realIni": 3446734343.0, "realSd": 24472348832.0, "sisa": 70169700958.0, "pctKeu": 25.86, "pctFisik": 26.44, "keterangan": "", "isSubUnit": false}, {"no": 2, "organisasi": "Sekretariat Dewan Perwakilan Rakyat Daerah", "kategori": "Sekretariat / Inspektorat / Lainnya", "pagu": 89832585875.0, "realLalu": 26284171070.0, "realIni": 6160174971.0, "realSd": 32444346041.0, "sisa": 57388239834.0, "pctKeu": 36.12, "pctFisik": 30.73, "keterangan": "", "isSubUnit": false}, {"no": 3, "organisasi": "Dinas Pekerjaan Umum dan Penataan Ruang", "kategori": "Dinas", "pagu": 410853267084.0, "realLalu": 21881778502.0, "realIni": 1306180186.0, "realSd": 23187958688.0, "sisa": 387665308396.0, "pctKeu": 5.64, "pctFisik": 5.14, "keterangan": "", "isSubUnit": false}, {"no": 4, "organisasi": "Dinas Perumahan dan Kawasan Permukiman", "kategori": "Dinas", "pagu": 28208697847.0, "realLalu": 2236777278.0, "realIni": 524621167.0, "realSd": 2761398445.0, "sisa": 25447299402.0, "pctKeu": 9.79, "pctFisik": 14.25, "keterangan": "", "isSubUnit": false}, {"no": 5, "organisasi": "Dinas Kesehatan", "kategori": "Dinas", "pagu": 852002536708.0, "realLalu": 148098930074.0, "realIni": 17619776653.0, "realSd": 165718706727.0, "sisa": 686283829981.0, "pctKeu": 19.45, "pctFisik": 28.11, "keterangan": "", "isSubUnit": false}, {"no": 6, "organisasi": "Dinas Pendidikan", "kategori": "Dinas", "pagu": 893609140695.0, "realLalu": 201906857480.0, "realIni": 30191684597.0, "realSd": 232098542077.0, "sisa": 661510598618.0, "pctKeu": 25.97, "pctFisik": 41.99, "keterangan": "", "isSubUnit": false}, {"no": 7, "organisasi": "Dinas Kependudukan dan Pencatatan Sipil", "kategori": "Dinas", "pagu": 10644688857.0, "realLalu": 3199932363.0, "realIni": 452876184.0, "realSd": 3652808547.0, "sisa": 6991880310.0, "pctKeu": 34.32, "pctFisik": 37.24, "keterangan": "", "isSubUnit": false}, {"no": 8, "organisasi": "Dinas Perindustrian dan Perdagangan", "kategori": "Dinas", "pagu": 26996126215.0, "realLalu": 5332569668.0, "realIni": 1523162322.0, "realSd": 6855731990.0, "sisa": 20140394225.0, "pctKeu": 25.4, "pctFisik": 15.89, "keterangan": "", "isSubUnit": false}, {"no": 9, "organisasi": "Dinas Kebudayaan dan Pariwisata", "kategori": "Dinas", "pagu": 15257572701.0, "realLalu": 2905456942.0, "realIni": 692026880.0, "realSd": 3597483822.0, "sisa": 11660088879.0, "pctKeu": 23.58, "pctFisik": 14.42, "keterangan": "", "isSubUnit": false}, {"no": 10, "organisasi": "Dinas Perhubungan", "kategori": "Dinas", "pagu": 48523878433.0, "realLalu": 15675891246.0, "realIni": 3266440503.0, "realSd": 18942331749.0, "sisa": 29581546684.0, "pctKeu": 39.04, "pctFisik": 39.05, "keterangan": "", "isSubUnit": false}, {"no": 11, "organisasi": "Dinas Komunikasi dan Informatika", "kategori": "Dinas", "pagu": 13854352447.0, "realLalu": 2534828140.0, "realIni": 432845624.0, "realSd": 2967673764.0, "sisa": 10886678683.0, "pctKeu": 21.42, "pctFisik": 30.95, "keterangan": "", "isSubUnit": false}, {"no": 12, "organisasi": "Dinas Tenaga Kerja dan Transmigrasi", "kategori": "Dinas", "pagu": 10535864337.0, "realLalu": 1621280735.0, "realIni": 496089273.0, "realSd": 2117370008.0, "sisa": 8418494329.0, "pctKeu": 20.1, "pctFisik": 28.63, "keterangan": "", "isSubUnit": false}, {"no": 13, "organisasi": "Dinas Perikanan", "kategori": "Dinas", "pagu": 8472072663.0, "realLalu": 1770327101.0, "realIni": 385429859.0, "realSd": 2155756960.0, "sisa": 6316315703.0, "pctKeu": 25.45, "pctFisik": 25.58, "keterangan": "", "isSubUnit": false}, {"no": 14, "organisasi": "Dinas Pertanian", "kategori": "Dinas", "pagu": 38674895964.0, "realLalu": 1891570579.0, "realIni": 427647271.0, "realSd": 2319217850.0, "sisa": 36355678114.0, "pctKeu": 6.0, "pctFisik": 31.11, "keterangan": "", "isSubUnit": false}, {"no": 15, "organisasi": "Dinas Peternakan dan Kesehatan Hewan", "kategori": "Dinas", "pagu": 14604115359.0, "realLalu": 2768205029.0, "realIni": 517673684.0, "realSd": 3285878713.0, "sisa": 11318236646.0, "pctKeu": 22.5, "pctFisik": 36.48, "keterangan": "", "isSubUnit": false}, {"no": 16, "organisasi": "Dinas Koperasi dan Usaha Mikro", "kategori": "Dinas", "pagu": 9028638164.0, "realLalu": 2153273787.0, "realIni": 544682488.0, "realSd": 2697956275.0, "sisa": 6330681889.0, "pctKeu": 29.88, "pctFisik": 39.81, "keterangan": "", "isSubUnit": false}, {"no": 17, "organisasi": "Dinas Sosial", "kategori": "Dinas", "pagu": 11656899683.0, "realLalu": 1510999335.0, "realIni": 370850077.0, "realSd": 1881849412.0, "sisa": 9775050271.0, "pctKeu": 16.14, "pctFisik": 17.83, "keterangan": "", "isSubUnit": false}, {"no": 18, "organisasi": "Dinas Ketahanan Pangan", "kategori": "Dinas", "pagu": 7984928852.0, "realLalu": 1823334154.0, "realIni": 407370914.0, "realSd": 2230705068.0, "sisa": 5754223784.0, "pctKeu": 27.94, "pctFisik": 29.91, "keterangan": "", "isSubUnit": false}, {"no": 19, "organisasi": "Dinas Pemberdayaan Masyarakat dan Desa", "kategori": "Dinas", "pagu": 11742575237.0, "realLalu": 3379844677.0, "realIni": 791893052.0, "realSd": 4171737729.0, "sisa": 7570837508.0, "pctKeu": 35.53, "pctFisik": 42.48, "keterangan": "", "isSubUnit": false}, {"no": 20, "organisasi": "Dinas Lingkungan Hidup", "kategori": "Dinas", "pagu": 32941444676.0, "realLalu": 7361617460.0, "realIni": 1681823948.0, "realSd": 9043441408.0, "sisa": 23898003268.0, "pctKeu": 27.45, "pctFisik": 32.5, "keterangan": "", "isSubUnit": false}, {"no": 21, "organisasi": "Dinas Perpustakaan dan Kearsipan", "kategori": "Dinas", "pagu": 6069095470.0, "realLalu": 1547387771.0, "realIni": 321082558.0, "realSd": 1868470329.0, "sisa": 4200625141.0, "pctKeu": 30.79, "pctFisik": 69.23, "keterangan": "", "isSubUnit": false}, {"no": 22, "organisasi": "Dinas Penanaman Modal dan Pelayanan Terpadu Satu Pintu", "kategori": "Dinas", "pagu": 5735180142.0, "realLalu": 1252655249.0, "realIni": 236029820.0, "realSd": 1488685069.0, "sisa": 4246495073.0, "pctKeu": 25.96, "pctFisik": 25.96, "keterangan": "", "isSubUnit": false}, {"no": 23, "organisasi": "Satuan Polisi Pamong Praja", "kategori": "Sekretariat / Inspektorat / Lainnya", "pagu": 14648516365.0, "realLalu": 4204003396.0, "realIni": 946657217.0, "realSd": 5150660613.0, "sisa": 9497855752.0, "pctKeu": 35.16, "pctFisik": 36.25, "keterangan": "", "isSubUnit": false}, {"no": 24, "organisasi": "Badan Perencanaan Pembangunan Daerah", "kategori": "Badan", "pagu": 16473671361.0, "realLalu": 4872781528.0, "realIni": 856799799.0, "realSd": 5729581327.0, "sisa": 10744090034.0, "pctKeu": 34.78, "pctFisik": 23.06, "keterangan": "", "isSubUnit": false}, {"no": 25, "organisasi": "Inspektorat Daerah", "kategori": "Sekretariat / Inspektorat / Lainnya", "pagu": 17411576756.0, "realLalu": 3660176578.0, "realIni": 743746386.0, "realSd": 4403922964.0, "sisa": 13007653792.0, "pctKeu": 25.29, "pctFisik": 16.5, "keterangan": "", "isSubUnit": false}, {"no": 26, "organisasi": "Badan Kepegawaian dan Pengembangan Sumber Daya Manusia", "kategori": "Badan", "pagu": 12361341618.0, "realLalu": 2473515001.0, "realIni": 621063330.0, "realSd": 3094578331.0, "sisa": 9266763287.0, "pctKeu": 25.03, "pctFisik": 40.16, "keterangan": "", "isSubUnit": false}, {"no": 27, "organisasi": "Badan Pengelolaan Keuangan dan Aset Daerah", "kategori": "Badan", "pagu": 439208718995.0, "realLalu": 94399514339.0, "realIni": 59577283944.0, "realSd": 153976798283.0, "sisa": 285231920712.0, "pctKeu": 35.06, "pctFisik": 35.06, "keterangan": "", "isSubUnit": false}, {"no": 28, "organisasi": "Badan Pendapatan Daerah", "kategori": "Badan", "pagu": 34588998608.0, "realLalu": 9694603383.0, "realIni": 820188147.0, "realSd": 10514791530.0, "sisa": 24074207078.0, "pctKeu": 30.4, "pctFisik": 37.3, "keterangan": "", "isSubUnit": false}, {"no": 29, "organisasi": "Kecamatan Tulungagung", "kategori": "Kecamatan", "pagu": 27224470458.0, "realLalu": 5111703370.0, "realIni": 1216175683.0, "realSd": 6327879053.0, "sisa": 20896591405.0, "pctKeu": 23.24, "pctFisik": 16.42, "keterangan": "", "isSubUnit": false}, {"no": 30, "organisasi": "Kecamatan Kedungwaru", "kategori": "Kecamatan", "pagu": 3814788515.0, "realLalu": 952897452.0, "realIni": 189409404.0, "realSd": 1142306856.0, "sisa": 2672481659.0, "pctKeu": 29.94, "pctFisik": 37.03, "keterangan": "", "isSubUnit": false}, {"no": 31, "organisasi": "Kecamatan Boyolangu", "kategori": "Kecamatan", "pagu": 3306416462.0, "realLalu": 760112529.0, "realIni": 146503755.0, "realSd": 906616284.0, "sisa": 2399800178.0, "pctKeu": 27.42, "pctFisik": 29.27, "keterangan": "", "isSubUnit": false}, {"no": 32, "organisasi": "Kecamatan Ngantru", "kategori": "Kecamatan", "pagu": 3390579993.0, "realLalu": 883663886.0, "realIni": 182815127.0, "realSd": 1066479013.0, "sisa": 2324100980.0, "pctKeu": 31.45, "pctFisik": 31.64, "keterangan": "", "isSubUnit": false}, {"no": 33, "organisasi": "Kecamatan Sumbergempol", "kategori": "Kecamatan", "pagu": 3574883749.0, "realLalu": 878668097.0, "realIni": 191930669.0, "realSd": 1070598766.0, "sisa": 2504284983.0, "pctKeu": 29.95, "pctFisik": 30.84, "keterangan": "", "isSubUnit": false}, {"no": 34, "organisasi": "Kecamatan Ngunut", "kategori": "Kecamatan", "pagu": 3822401957.0, "realLalu": 1020217797.0, "realIni": 1068104043.0, "realSd": 2088321840.0, "sisa": 1734080117.0, "pctKeu": 54.63, "pctFisik": 22.17, "keterangan": "", "isSubUnit": false}, {"no": 35, "organisasi": "Kecamatan Rejotangan", "kategori": "Kecamatan", "pagu": 3473855771.0, "realLalu": 953128639.0, "realIni": 213987515.0, "realSd": 1167116154.0, "sisa": 2306739617.0, "pctKeu": 33.6, "pctFisik": 35.59, "keterangan": "", "isSubUnit": false}, {"no": 36, "organisasi": "Kecamatan Pucanglaban", "kategori": "Kecamatan", "pagu": 3145254067.0, "realLalu": 870718054.0, "realIni": 191513106.0, "realSd": 1062231160.0, "sisa": 2083022907.0, "pctKeu": 33.77, "pctFisik": 21.86, "keterangan": "", "isSubUnit": false}, {"no": 37, "organisasi": "Kecamatan Kalidawir", "kategori": "Kecamatan", "pagu": 3668666435.0, "realLalu": 952792724.0, "realIni": 208314522.0, "realSd": 1161107246.0, "sisa": 2507559189.0, "pctKeu": 31.65, "pctFisik": 42.43, "keterangan": "", "isSubUnit": false}, {"no": 38, "organisasi": "Kecamatan Tanggunggunung", "kategori": "Kecamatan", "pagu": 3918443570.0, "realLalu": 944184935.0, "realIni": 225106083.0, "realSd": 1169291018.0, "sisa": 2749152552.0, "pctKeu": 29.84, "pctFisik": 10.02, "keterangan": "", "isSubUnit": false}, {"no": 39, "organisasi": "Kecamatan Besuki", "kategori": "Kecamatan", "pagu": 3577364151.0, "realLalu": 763056413.0, "realIni": 188770320.0, "realSd": 951826733.0, "sisa": 2625537418.0, "pctKeu": 26.61, "pctFisik": 54.83, "keterangan": "", "isSubUnit": false}, {"no": 40, "organisasi": "Kecamatan Campurdarat", "kategori": "Kecamatan", "pagu": 3110352957.0, "realLalu": 890475362.0, "realIni": 200189797.0, "realSd": 1090665159.0, "sisa": 2019687798.0, "pctKeu": 35.07, "pctFisik": 37.06, "keterangan": "", "isSubUnit": false}, {"no": 41, "organisasi": "Kecamatan Pakel", "kategori": "Kecamatan", "pagu": 3888343983.0, "realLalu": 1001736202.0, "realIni": 254693844.0, "realSd": 1256430046.0, "sisa": 2631913937.0, "pctKeu": 32.31, "pctFisik": 34.07, "keterangan": "", "isSubUnit": false}, {"no": 42, "organisasi": "Kecamatan Bandung", "kategori": "Kecamatan", "pagu": 4051289837.0, "realLalu": 1007601572.0, "realIni": 232750561.0, "realSd": 1240352133.0, "sisa": 2810937704.0, "pctKeu": 30.62, "pctFisik": 33.37, "keterangan": "", "isSubUnit": false}, {"no": 43, "organisasi": "Kecamatan Gondang", "kategori": "Kecamatan", "pagu": 4340353456.0, "realLalu": 1225185807.0, "realIni": 234006340.0, "realSd": 1459192147.0, "sisa": 2881161309.0, "pctKeu": 33.62, "pctFisik": 22.17, "keterangan": "", "isSubUnit": false}, {"no": 44, "organisasi": "Kecamatan Kauman", "kategori": "Kecamatan", "pagu": 4063324279.0, "realLalu": 945290050.0, "realIni": 208680542.0, "realSd": 1153970592.0, "sisa": 2909353687.0, "pctKeu": 28.4, "pctFisik": 29.08, "keterangan": "", "isSubUnit": false}, {"no": 45, "organisasi": "Kecamatan Pagerwojo", "kategori": "Kecamatan", "pagu": 3625776739.0, "realLalu": 922448138.0, "realIni": 233423255.0, "realSd": 1155871393.0, "sisa": 2469905346.0, "pctKeu": 31.88, "pctFisik": 32.02, "keterangan": "", "isSubUnit": false}, {"no": 46, "organisasi": "Kecamatan Karangrejo", "kategori": "Kecamatan", "pagu": 3678577493.0, "realLalu": 1078646975.0, "realIni": 252295015.0, "realSd": 1330941990.0, "sisa": 2347635503.0, "pctKeu": 36.18, "pctFisik": 37.18, "keterangan": "", "isSubUnit": false}, {"no": 47, "organisasi": "Kecamatan Sendang", "kategori": "Kecamatan", "pagu": 3036209560.0, "realLalu": 820833080.0, "realIni": 196570709.0, "realSd": 1017403789.0, "sisa": 2018805771.0, "pctKeu": 33.51, "pctFisik": 24.05, "keterangan": "", "isSubUnit": false}, {"no": 48, "organisasi": "Badan Kesatuan Bangsa dan Politik", "kategori": "Badan", "pagu": 16603738360.0, "realLalu": 1733570165.0, "realIni": 264749058.0, "realSd": 1998319223.0, "sisa": 14605419137.0, "pctKeu": 12.04, "pctFisik": 20.34, "keterangan": "", "isSubUnit": false}, {"no": 49, "organisasi": "Badan Penanggulangan Bencana Daerah", "kategori": "Badan", "pagu": 7296463743.0, "realLalu": 1863612502.0, "realIni": 505278392.0, "realSd": 2368890894.0, "sisa": 4927572849.0, "pctKeu": 32.47, "pctFisik": 20.8, "keterangan": "", "isSubUnit": false}, {"no": 50, "organisasi": "Dinas Keluarga Berencana, Pemberdayaan Perempuan dan Perlindungan Anak", "kategori": "Dinas", "pagu": 17303378777.0, "realLalu": 1820765719.0, "realIni": 526398594.0, "realSd": 2347164313.0, "sisa": 14956214464.0, "pctKeu": 13.56, "pctFisik": 20.58, "keterangan": "", "isSubUnit": false}, {"no": 51, "organisasi": "Dinas Pemadam Kebakaran dan Penyelamatan", "kategori": "Dinas", "pagu": 7928889905.0, "realLalu": 2056423622.0, "realIni": 480801040.0, "realSd": 2537224662.0, "sisa": 5391665243.0, "pctKeu": 32.0, "pctFisik": 40.42, "keterangan": "", "isSubUnit": false}, {"no": 52, "organisasi": "Dinas Pemuda dan Olahraga", "kategori": "Dinas", "pagu": 17256150389.0, "realLalu": 2870803488.0, "realIni": 759434856.0, "realSd": 3630238344.0, "sisa": 13625912045.0, "pctKeu": 21.04, "pctFisik": 12.02, "keterangan": "", "isSubUnit": false}, {"no": 53, "organisasi": "Badan Riset dan Inovasi Daerah", "kategori": "Badan", "pagu": 3830791513.0, "realLalu": 873702034.0, "realIni": 206965364.0, "realSd": 1080667398.0, "sisa": 2750124115.0, "pctKeu": 28.21, "pctFisik": 33.67, "keterangan": "", "isSubUnit": false}], "totalRow": {"pagu": 3339494197021.0, "realLalu": 630670135966.0, "realIni": 143941702791.0, "realSd": 774611838757.0, "sisa": 2564882358264.0, "pctKeu": 23.2, "pctFisik": 30.0}}, "SIAP": {"sheetName": "SIAP", "format": "RFK", "title": "REKAPITULASI LAPORAN REALISASI FISIK DAN KEUANGAN PELAKSANAAN PROGRAM/KEGIATAN APBD - KABUPATEN TULUNGAGUNG TAHUN ANGGARAN 2026", "period": "s.d. Mei 2026", "records": [{"no": 1, "organisasi": "Dinas Pendidikan", "kategori": "Dinas", "pagu": 893609140695.0, "realLalu": 201906857480.0, "realIni": 30191684597.0, "realSd": 232098542077.0, "sisa": 661510598618.0, "pctKeu": 25.97, "pctFisik": 41.99, "keterangan": "", "isSubUnit": false}, {"no": 2, "organisasi": "Dinas Kesehatan", "kategori": "Dinas", "pagu": 852002536708.0, "realLalu": 148098930074.0, "realIni": 17619776653.0, "realSd": 165718706727.0, "sisa": 686283829981.0, "pctKeu": 19.45, "pctFisik": 28.11, "keterangan": "", "isSubUnit": false}, {"no": 3, "organisasi": "Dinas Pekerjaan Umum dan Penataan Ruang", "kategori": "Dinas", "pagu": 410853267084.0, "realLalu": 21881778502.0, "realIni": 1306180186.0, "realSd": 23187958688.0, "sisa": 387665308396.0, "pctKeu": 5.64, "pctFisik": 5.14, "keterangan": "", "isSubUnit": false}, {"no": 4, "organisasi": "Dinas Perumahan dan Kawasan Permukiman", "kategori": "Dinas", "pagu": 28208697847.0, "realLalu": 2236777278.0, "realIni": 524621167.0, "realSd": 2761398445.0, "sisa": 25447299402.0, "pctKeu": 9.79, "pctFisik": 14.25, "keterangan": "", "isSubUnit": false}, {"no": 5, "organisasi": "Dinas Lingkungan Hidup", "kategori": "Dinas", "pagu": 32941444676.0, "realLalu": 7361617460.0, "realIni": 1681823948.0, "realSd": 9043441408.0, "sisa": 23898003268.0, "pctKeu": 27.45, "pctFisik": 32.5, "keterangan": "", "isSubUnit": false}, {"no": 6, "organisasi": "Badan Penanggulangan Bencana Daerah", "kategori": "Badan", "pagu": 7296463743.0, "realLalu": 1863612502.0, "realIni": 505278392.0, "realSd": 2368890894.0, "sisa": 4927572849.0, "pctKeu": 32.47, "pctFisik": 20.8, "keterangan": "", "isSubUnit": false}, {"no": 7, "organisasi": "Satuan Polisi Pamong Praja", "kategori": "Sekretariat / Inspektorat / Lainnya", "pagu": 14648516365.0, "realLalu": 4204003396.0, "realIni": 946657217.0, "realSd": 5150660613.0, "sisa": 9497855752.0, "pctKeu": 35.16, "pctFisik": 36.25, "keterangan": "", "isSubUnit": false}, {"no": 8, "organisasi": "Dinas Pemadam Kebakaran dan Penyelamatan", "kategori": "Dinas", "pagu": 7928889905.0, "realLalu": 2056423622.0, "realIni": 480801040.0, "realSd": 2537224662.0, "sisa": 5391665243.0, "pctKeu": 32.0, "pctFisik": 40.42, "keterangan": "", "isSubUnit": false}, {"no": 9, "organisasi": "Dinas Sosial", "kategori": "Dinas", "pagu": 11656899683.0, "realLalu": 1510999335.0, "realIni": 370850077.0, "realSd": 1881849412.0, "sisa": 9775050271.0, "pctKeu": 16.14, "pctFisik": 17.83, "keterangan": "", "isSubUnit": false}, {"no": 10, "organisasi": "Dinas Tenaga Kerja dan Transmigrasi", "kategori": "Dinas", "pagu": 10535864337.0, "realLalu": 1621280735.0, "realIni": 496089273.0, "realSd": 2117370008.0, "sisa": 8418494329.0, "pctKeu": 20.1, "pctFisik": 28.63, "keterangan": "", "isSubUnit": false}, {"no": 11, "organisasi": "Dinas Keluarga Berencana, Pemberdayaan Perempuan dan Perlindungan Anak", "kategori": "Dinas", "pagu": 17303378777.0, "realLalu": 1820765719.0, "realIni": 526398594.0, "realSd": 2347164313.0, "sisa": 14956214464.0, "pctKeu": 13.56, "pctFisik": 20.58, "keterangan": "", "isSubUnit": false}, {"no": 12, "organisasi": "Dinas Ketahanan Pangan", "kategori": "Dinas", "pagu": 7984928852.0, "realLalu": 1823334154.0, "realIni": 407370914.0, "realSd": 2230705068.0, "sisa": 5754223784.0, "pctKeu": 27.94, "pctFisik": 29.91, "keterangan": "", "isSubUnit": false}, {"no": 13, "organisasi": "Dinas Kependudukan dan Pencatatan Sipil", "kategori": "Dinas", "pagu": 10644688857.0, "realLalu": 3199932363.0, "realIni": 452876184.0, "realSd": 3652808547.0, "sisa": 6991880310.0, "pctKeu": 34.32, "pctFisik": 37.24, "keterangan": "", "isSubUnit": false}, {"no": 14, "organisasi": "Dinas Pemberdayaan Masyarakat dan Desa", "kategori": "Dinas", "pagu": 11742575237.0, "realLalu": 3379844677.0, "realIni": 791893052.0, "realSd": 4171737729.0, "sisa": 7570837508.0, "pctKeu": 35.53, "pctFisik": 42.48, "keterangan": "", "isSubUnit": false}, {"no": 15, "organisasi": "Dinas Perhubungan", "kategori": "Dinas", "pagu": 48523878433.0, "realLalu": 15675891246.0, "realIni": 3266440503.0, "realSd": 18942331749.0, "sisa": 29581546684.0, "pctKeu": 39.04, "pctFisik": 39.05, "keterangan": "", "isSubUnit": false}, {"no": 16, "organisasi": "Dinas Komunikasi dan Informatika", "kategori": "Dinas", "pagu": 13854352447.0, "realLalu": 2534828140.0, "realIni": 432845624.0, "realSd": 2967673764.0, "sisa": 10886678683.0, "pctKeu": 21.42, "pctFisik": 30.95, "keterangan": "", "isSubUnit": false}, {"no": 17, "organisasi": "Dinas Koperasi dan Usaha Mikro", "kategori": "Dinas", "pagu": 9028638164.0, "realLalu": 2153273787.0, "realIni": 544682488.0, "realSd": 2697956275.0, "sisa": 6330681889.0, "pctKeu": 29.88, "pctFisik": 39.81, "keterangan": "", "isSubUnit": false}, {"no": 18, "organisasi": "Dinas Penanaman Modal dan Pelayanan Terpadu Satu Pintu", "kategori": "Dinas", "pagu": 5735180142.0, "realLalu": 1252655249.0, "realIni": 236029820.0, "realSd": 1488685069.0, "sisa": 4246495073.0, "pctKeu": 25.96, "pctFisik": 25.96, "keterangan": "", "isSubUnit": false}, {"no": 19, "organisasi": "Dinas Pemuda dan Olahraga", "kategori": "Dinas", "pagu": 17256150389.0, "realLalu": 2870803488.0, "realIni": 759434856.0, "realSd": 3630238344.0, "sisa": 13625912045.0, "pctKeu": 21.04, "pctFisik": 12.02, "keterangan": "", "isSubUnit": false}, {"no": 20, "organisasi": "Dinas Kebudayaan dan Pariwisata", "kategori": "Dinas", "pagu": 15257572701.0, "realLalu": 2905456942.0, "realIni": 692026880.0, "realSd": 3597483822.0, "sisa": 11660088879.0, "pctKeu": 23.58, "pctFisik": 14.42, "keterangan": "", "isSubUnit": false}, {"no": 21, "organisasi": "Dinas Perpustakaan dan Kearsipan", "kategori": "Dinas", "pagu": 6069095470.0, "realLalu": 1547387771.0, "realIni": 321082558.0, "realSd": 1868470329.0, "sisa": 4200625141.0, "pctKeu": 30.79, "pctFisik": 69.23, "keterangan": "", "isSubUnit": false}, {"no": 22, "organisasi": "Dinas Perikanan", "kategori": "Dinas", "pagu": 8472072663.0, "realLalu": 1770327101.0, "realIni": 385429859.0, "realSd": 2155756960.0, "sisa": 6316315703.0, "pctKeu": 25.45, "pctFisik": 25.58, "keterangan": "", "isSubUnit": false}, {"no": 23, "organisasi": "Dinas Pertanian", "kategori": "Dinas", "pagu": 38674895964.0, "realLalu": 1891570579.0, "realIni": 427647271.0, "realSd": 2319217850.0, "sisa": 36355678114.0, "pctKeu": 6.0, "pctFisik": 31.11, "keterangan": "", "isSubUnit": false}, {"no": 24, "organisasi": "Dinas Peternakan dan Kesehatan Hewan", "kategori": "Dinas", "pagu": 14604115359.0, "realLalu": 2768205029.0, "realIni": 517673684.0, "realSd": 3285878713.0, "sisa": 11318236646.0, "pctKeu": 22.5, "pctFisik": 36.48, "keterangan": "", "isSubUnit": false}, {"no": 25, "organisasi": "Dinas Perindustrian dan Perdagangan", "kategori": "Dinas", "pagu": 26996126215.0, "realLalu": 5332569668.0, "realIni": 1523162322.0, "realSd": 6855731990.0, "sisa": 20140394225.0, "pctKeu": 25.4, "pctFisik": 15.89, "keterangan": "", "isSubUnit": false}, {"no": 26, "organisasi": "Sekretariat Daerah", "kategori": "Sekretariat / Inspektorat / Lainnya", "pagu": 94642049790.0, "realLalu": 21025614489.0, "realIni": 3446734343.0, "realSd": 24472348832.0, "sisa": 70169700958.0, "pctKeu": 25.86, "pctFisik": 26.44, "keterangan": "", "isSubUnit": false}, {"no": 27, "organisasi": "Sekretariat Dewan Perwakilan Rakyat Daerah", "kategori": "Sekretariat / Inspektorat / Lainnya", "pagu": 89832585875.0, "realLalu": 26284171070.0, "realIni": 6160174971.0, "realSd": 32444346041.0, "sisa": 57388239834.0, "pctKeu": 36.12, "pctFisik": 30.73, "keterangan": "", "isSubUnit": false}, {"no": 28, "organisasi": "Badan Perencanaan Pembangunan Daerah", "kategori": "Badan", "pagu": 16473671361.0, "realLalu": 4872781528.0, "realIni": 856799799.0, "realSd": 5729581327.0, "sisa": 10744090034.0, "pctKeu": 34.78, "pctFisik": 23.06, "keterangan": "", "isSubUnit": false}, {"no": 29, "organisasi": "Badan Pengelolaan Keuangan dan Aset Daerah", "kategori": "Badan", "pagu": 439208718995.0, "realLalu": 94399514339.0, "realIni": 59577283944.0, "realSd": 153976798283.0, "sisa": 285231920712.0, "pctKeu": 35.06, "pctFisik": 35.06, "keterangan": "", "isSubUnit": false}, {"no": 30, "organisasi": "Badan Pendapatan Daerah", "kategori": "Badan", "pagu": 34588998608.0, "realLalu": 9694603383.0, "realIni": 820188147.0, "realSd": 10514791530.0, "sisa": 24074207078.0, "pctKeu": 30.4, "pctFisik": 37.3, "keterangan": "", "isSubUnit": false}, {"no": 31, "organisasi": "Badan Kepegawaian dan Pengembangan Sumber Daya Manusia", "kategori": "Badan", "pagu": 12361341618.0, "realLalu": 2473515001.0, "realIni": 621063330.0, "realSd": 3094578331.0, "sisa": 9266763287.0, "pctKeu": 25.03, "pctFisik": 40.16, "keterangan": "", "isSubUnit": false}, {"no": 32, "organisasi": "Badan Riset dan Inovasi Daerah", "kategori": "Badan", "pagu": 3830791513.0, "realLalu": 873702034.0, "realIni": 206965364.0, "realSd": 1080667398.0, "sisa": 2750124115.0, "pctKeu": 28.21, "pctFisik": 33.67, "keterangan": "", "isSubUnit": false}, {"no": 33, "organisasi": "Inspektorat Daerah", "kategori": "Sekretariat / Inspektorat / Lainnya", "pagu": 17411576756.0, "realLalu": 3660176578.0, "realIni": 743746386.0, "realSd": 4403922964.0, "sisa": 13007653792.0, "pctKeu": 25.29, "pctFisik": 16.5, "keterangan": "", "isSubUnit": false}, {"no": 34, "organisasi": "Kecamatan Bandung", "kategori": "Kecamatan", "pagu": 4051289837.0, "realLalu": 1007601572.0, "realIni": 232750561.0, "realSd": 1240352133.0, "sisa": 2810937704.0, "pctKeu": 30.62, "pctFisik": 33.37, "keterangan": "", "isSubUnit": false}, {"no": 35, "organisasi": "Kecamatan Besuki", "kategori": "Kecamatan", "pagu": 3577364151.0, "realLalu": 763056413.0, "realIni": 188770320.0, "realSd": 951826733.0, "sisa": 2625537418.0, "pctKeu": 26.61, "pctFisik": 54.83, "keterangan": "", "isSubUnit": false}, {"no": 36, "organisasi": "Kecamatan Boyolangu", "kategori": "Kecamatan", "pagu": 3306416462.0, "realLalu": 760112529.0, "realIni": 146503755.0, "realSd": 906616284.0, "sisa": 2399800178.0, "pctKeu": 27.42, "pctFisik": 29.27, "keterangan": "", "isSubUnit": false}, {"no": 37, "organisasi": "Kecamatan Campurdarat", "kategori": "Kecamatan", "pagu": 3110352957.0, "realLalu": 890475362.0, "realIni": 200189797.0, "realSd": 1090665159.0, "sisa": 2019687798.0, "pctKeu": 35.07, "pctFisik": 37.06, "keterangan": "", "isSubUnit": false}, {"no": 38, "organisasi": "Kecamatan Gondang", "kategori": "Kecamatan", "pagu": 4340353456.0, "realLalu": 1225185807.0, "realIni": 234006340.0, "realSd": 1459192147.0, "sisa": 2881161309.0, "pctKeu": 33.62, "pctFisik": 22.17, "keterangan": "", "isSubUnit": false}, {"no": 39, "organisasi": "Kecamatan Kalidawir", "kategori": "Kecamatan", "pagu": 3668666435.0, "realLalu": 952792724.0, "realIni": 208314522.0, "realSd": 1161107246.0, "sisa": 2507559189.0, "pctKeu": 31.65, "pctFisik": 42.43, "keterangan": "", "isSubUnit": false}, {"no": 40, "organisasi": "Kecamatan Karangrejo", "kategori": "Kecamatan", "pagu": 3678577493.0, "realLalu": 1078646975.0, "realIni": 252295015.0, "realSd": 1330941990.0, "sisa": 2347635503.0, "pctKeu": 36.18, "pctFisik": 37.18, "keterangan": "", "isSubUnit": false}, {"no": 41, "organisasi": "Kecamatan Kauman", "kategori": "Kecamatan", "pagu": 4063324279.0, "realLalu": 945290050.0, "realIni": 208680542.0, "realSd": 1153970592.0, "sisa": 2909353687.0, "pctKeu": 28.4, "pctFisik": 29.08, "keterangan": "", "isSubUnit": false}, {"no": 42, "organisasi": "Kecamatan Kedungwaru", "kategori": "Kecamatan", "pagu": 3814788515.0, "realLalu": 952897452.0, "realIni": 189409404.0, "realSd": 1142306856.0, "sisa": 2672481659.0, "pctKeu": 29.94, "pctFisik": 37.03, "keterangan": "", "isSubUnit": false}, {"no": 43, "organisasi": "Kecamatan Ngantru", "kategori": "Kecamatan", "pagu": 3390579993.0, "realLalu": 883663886.0, "realIni": 182815127.0, "realSd": 1066479013.0, "sisa": 2324100980.0, "pctKeu": 31.45, "pctFisik": 31.64, "keterangan": "", "isSubUnit": false}, {"no": 44, "organisasi": "Kecamatan Ngunut", "kategori": "Kecamatan", "pagu": 3822401957.0, "realLalu": 1020217797.0, "realIni": 1068104043.0, "realSd": 2088321840.0, "sisa": 1734080117.0, "pctKeu": 54.63, "pctFisik": 22.17, "keterangan": "", "isSubUnit": false}, {"no": 45, "organisasi": "Kecamatan Pagerwojo", "kategori": "Kecamatan", "pagu": 3625776739.0, "realLalu": 922448138.0, "realIni": 233423255.0, "realSd": 1155871393.0, "sisa": 2469905346.0, "pctKeu": 31.88, "pctFisik": 32.02, "keterangan": "", "isSubUnit": false}, {"no": 46, "organisasi": "Kecamatan Pakel", "kategori": "Kecamatan", "pagu": 3888343983.0, "realLalu": 1001736202.0, "realIni": 254693844.0, "realSd": 1256430046.0, "sisa": 2631913937.0, "pctKeu": 32.31, "pctFisik": 34.07, "keterangan": "", "isSubUnit": false}, {"no": 47, "organisasi": "Kecamatan Pucanglaban", "kategori": "Kecamatan", "pagu": 3145254067.0, "realLalu": 870718054.0, "realIni": 191513106.0, "realSd": 1062231160.0, "sisa": 2083022907.0, "pctKeu": 33.77, "pctFisik": 21.86, "keterangan": "", "isSubUnit": false}, {"no": 48, "organisasi": "Kecamatan Rejotangan", "kategori": "Kecamatan", "pagu": 3473855771.0, "realLalu": 953128639.0, "realIni": 213987515.0, "realSd": 1167116154.0, "sisa": 2306739617.0, "pctKeu": 33.6, "pctFisik": 35.59, "keterangan": "", "isSubUnit": false}, {"no": 49, "organisasi": "Kecamatan Sendang", "kategori": "Kecamatan", "pagu": 3036209560.0, "realLalu": 820833080.0, "realIni": 196570709.0, "realSd": 1017403789.0, "sisa": 2018805771.0, "pctKeu": 33.51, "pctFisik": 24.05, "keterangan": "", "isSubUnit": false}, {"no": 50, "organisasi": "Kecamatan Sumbergempol", "kategori": "Kecamatan", "pagu": 3574883749.0, "realLalu": 878668097.0, "realIni": 191930669.0, "realSd": 1070598766.0, "sisa": 2504284983.0, "pctKeu": 29.95, "pctFisik": 30.84, "keterangan": "", "isSubUnit": false}, {"no": 51, "organisasi": "Kecamatan Tanggunggunung", "kategori": "Kecamatan", "pagu": 3918443570.0, "realLalu": 944184935.0, "realIni": 225106083.0, "realSd": 1169291018.0, "sisa": 2749152552.0, "pctKeu": 29.84, "pctFisik": 10.02, "keterangan": "", "isSubUnit": false}, {"no": 52, "organisasi": "Kecamatan Tulungagung", "kategori": "Kecamatan", "pagu": 27224470458.0, "realLalu": 5111703370.0, "realIni": 1216175683.0, "realSd": 6327879053.0, "sisa": 20896591405.0, "pctKeu": 23.24, "pctFisik": 16.42, "keterangan": "", "isSubUnit": false}, {"no": 53, "organisasi": "Badan Kesatuan Bangsa dan Politik", "kategori": "Badan", "pagu": 16603738360.0, "realLalu": 1733570165.0, "realIni": 264749058.0, "realSd": 1998319223.0, "sisa": 14605419137.0, "pctKeu": 12.04, "pctFisik": 20.34, "keterangan": "", "isSubUnit": false}], "totalRow": {"pagu": 3339494197021.0, "realLalu": 630670135966.0, "realIni": 143941702791.0, "realSd": 774611838757.0, "sisa": 2564882358264.0, "pctKeu": 23.2, "pctFisik": 30.0}}, "BPKAD": {"sheetName": "BPKAD", "format": "BPKAD", "title": "PEMERINTAH DAERAH KAB. TULUNGAGUNG - TOTAL ANGGARAN DAN REALISASI BELANJA", "period": "1 JANUARI s/d 30 JUNI T.A 2026", "records": [{"no": 1, "organisasi": "DINAS PENDIDIKAN", "kategori": "Dinas", "pagu": 900554703368.64, "realLalu": 0.0, "realIni": 0.0, "realSd": 282162311175.0, "sisa": 618392392193.64, "pctKeu": 31.33, "pctFisik": null, "keterangan": "", "isSubUnit": false}, {"no": 2, "organisasi": "DINAS KESEHATAN", "kategori": "Dinas", "pagu": 859324853661.7096, "realLalu": 0.0, "realIni": 0.0, "realSd": 330056813763.77997, "sisa": 529268039897.9296, "pctKeu": 38.41, "pctFisik": null, "keterangan": "", "isSubUnit": false}, {"no": 3, "organisasi": "DINAS PEKERJAAN UMUM DAN PENATAAN RUANG", "kategori": "Dinas", "pagu": 349722633104.0, "realLalu": 0.0, "realIni": 0.0, "realSd": 45651889126.0, "sisa": 304070743978.0, "pctKeu": 13.05, "pctFisik": null, "keterangan": "", "isSubUnit": false}, {"no": 4, "organisasi": "DINAS PERUMAHAN, KAWASAN PERMUKIMAN", "kategori": "Dinas", "pagu": 28807697847.0, "realLalu": 0.0, "realIni": 0.0, "realSd": 3791928796.0, "sisa": 25015769051.0, "pctKeu": 13.16, "pctFisik": null, "keterangan": "", "isSubUnit": false}, {"no": 5, "organisasi": "DINAS LINGKUNGAN HIDUP", "kategori": "Dinas", "pagu": 36417210016.0, "realLalu": 0.0, "realIni": 0.0, "realSd": 12615661110.0, "sisa": 23801548906.0, "pctKeu": 34.64, "pctFisik": null, "keterangan": "", "isSubUnit": false}, {"no": 6, "organisasi": "BADAN PENANGGULANGAN BENCANA DAERAH", "kategori": "Badan", "pagu": 7296463743.0, "realLalu": 0.0, "realIni": 0.0, "realSd": 3031579510.0, "sisa": 4264884233.0, "pctKeu": 41.55, "pctFisik": null, "keterangan": "", "isSubUnit": false}, {"no": 7, "organisasi": "SATUAN POLISI PAMONG PRAJA", "kategori": "Sekretariat / Inspektorat / Lainnya", "pagu": 14648516365.0, "realLalu": 0.0, "realIni": 0.0, "realSd": 6882202019.0, "sisa": 7766314346.0, "pctKeu": 46.98, "pctFisik": null, "keterangan": "", "isSubUnit": false}, {"no": 8, "organisasi": "DINAS PEMADAM KEBAKARAN DAN PENYELAMATAN", "kategori": "Dinas", "pagu": 8038639905.0, "realLalu": 0.0, "realIni": 0.0, "realSd": 3468583614.0, "sisa": 4570056291.0, "pctKeu": 43.15, "pctFisik": null, "keterangan": "", "isSubUnit": false}, {"no": 9, "organisasi": "DINAS SOSIAL", "kategori": "Dinas", "pagu": 12013899683.0, "realLalu": 0.0, "realIni": 0.0, "realSd": 3598377284.0, "sisa": 8415522399.0, "pctKeu": 29.95, "pctFisik": null, "keterangan": "", "isSubUnit": false}, {"no": 10, "organisasi": "DINAS TENAGA KERJA DAN TRANSMIGRASI", "kategori": "Dinas", "pagu": 10536359337.0, "realLalu": 0.0, "realIni": 0.0, "realSd": 2833077386.0, "sisa": 7703281951.0, "pctKeu": 26.89, "pctFisik": null, "keterangan": "", "isSubUnit": false}, {"no": 11, "organisasi": "DINAS KELUARGA BERENCANA, PEMBERDAYAAN PEREMPUAN DAN PERLINDUNGAN ANAK", "kategori": "Dinas", "pagu": 17303378777.0, "realLalu": 0.0, "realIni": 0.0, "realSd": 3514226880.0, "sisa": 13789151897.0, "pctKeu": 20.31, "pctFisik": null, "keterangan": "", "isSubUnit": false}, {"no": 12, "organisasi": "DINAS KETAHANAN PANGAN", "kategori": "Dinas", "pagu": 7984928852.0, "realLalu": 0.0, "realIni": 0.0, "realSd": 2990454778.0, "sisa": 4994474074.0, "pctKeu": 37.45, "pctFisik": null, "keterangan": "", "isSubUnit": false}, {"no": 13, "organisasi": "DINAS KEPENDUDUKAN DAN PENCATATAN SIPIL", "kategori": "Dinas", "pagu": 10968657857.0, "realLalu": 0.0, "realIni": 0.0, "realSd": 4472440894.0, "sisa": 6496216963.0, "pctKeu": 40.77, "pctFisik": null, "keterangan": "", "isSubUnit": false}, {"no": 14, "organisasi": "DINAS PEMBERDAYAAN MASYARAKAT DAN DESA", "kategori": "Dinas", "pagu": 14353632137.0, "realLalu": 0.0, "realIni": 0.0, "realSd": 4884652346.0, "sisa": 9468979791.0, "pctKeu": 34.03, "pctFisik": null, "keterangan": "", "isSubUnit": false}, {"no": 15, "organisasi": "DINAS PERHUBUNGAN", "kategori": "Dinas", "pagu": 48523878433.0, "realLalu": 0.0, "realIni": 0.0, "realSd": 23270380540.0, "sisa": 25253497893.0, "pctKeu": 47.96, "pctFisik": null, "keterangan": "", "isSubUnit": false}, {"no": 16, "organisasi": "DINAS KOMUNIKASI DAN INFORMATIKA", "kategori": "Dinas", "pagu": 13926438407.5, "realLalu": 0.0, "realIni": 0.0, "realSd": 3846286854.0, "sisa": 10080151553.5, "pctKeu": 27.62, "pctFisik": null, "keterangan": "", "isSubUnit": false}, {"no": 17, "organisasi": "DINAS KOPERASI DAN USAHA MIKRO", "kategori": "Dinas", "pagu": 9028638164.0, "realLalu": 0.0, "realIni": 0.0, "realSd": 3701714594.0, "sisa": 5326923570.0, "pctKeu": 41.0, "pctFisik": null, "keterangan": "", "isSubUnit": false}, {"no": 18, "organisasi": "DINAS PENANAMAN MODAL DAN PELAYANAN TERPADU SATU PINTU", "kategori": "Dinas", "pagu": 5809656142.0, "realLalu": 0.0, "realIni": 0.0, "realSd": 2034119453.0, "sisa": 3775536689.0, "pctKeu": 35.01, "pctFisik": null, "keterangan": "", "isSubUnit": false}, {"no": 19, "organisasi": "DINAS PEMUDA DAN OLAHRAGA", "kategori": "Dinas", "pagu": 17487378117.0, "realLalu": 0.0, "realIni": 0.0, "realSd": 6102578502.0, "sisa": 11384799615.0, "pctKeu": 34.9, "pctFisik": null, "keterangan": "", "isSubUnit": false}, {"no": 20, "organisasi": "DINAS KEBUDAYAAN DAN PARIWISATA", "kategori": "Dinas", "pagu": 15257572701.0, "realLalu": 0.0, "realIni": 0.0, "realSd": 5203239997.0, "sisa": 10054332704.0, "pctKeu": 34.1, "pctFisik": null, "keterangan": "", "isSubUnit": false}, {"no": 21, "organisasi": "DINAS PERPUSTAKAAN DAN KEARSIPAN", "kategori": "Dinas", "pagu": 6075305470.0, "realLalu": 0.0, "realIni": 0.0, "realSd": 2509584618.0, "sisa": 3565720852.0, "pctKeu": 41.31, "pctFisik": null, "keterangan": "", "isSubUnit": false}, {"no": 22, "organisasi": "DINAS PERIKANAN", "kategori": "Dinas", "pagu": 8472072663.0, "realLalu": 0.0, "realIni": 0.0, "realSd": 2827496112.0, "sisa": 5644576551.0, "pctKeu": 33.37, "pctFisik": null, "keterangan": "", "isSubUnit": false}, {"no": 23, "organisasi": "DINAS PERTANIAN", "kategori": "Dinas", "pagu": 39299895964.0, "realLalu": 0.0, "realIni": 0.0, "realSd": 3139951496.0, "sisa": 36159944468.0, "pctKeu": 7.99, "pctFisik": null, "keterangan": "", "isSubUnit": false}, {"no": 24, "organisasi": "DINAS PETERNAKAN DAN KESEHATAN HEWAN", "kategori": "Dinas", "pagu": 14649115359.0, "realLalu": 0.0, "realIni": 0.0, "realSd": 4773424340.0, "sisa": 9875691019.0, "pctKeu": 32.59, "pctFisik": null, "keterangan": "", "isSubUnit": false}, {"no": 25, "organisasi": "DINAS PERINDUSTRIAN DAN PERDAGANGAN", "kategori": "Dinas", "pagu": 26996126215.0, "realLalu": 0.0, "realIni": 0.0, "realSd": 9207941223.83, "sisa": 17788184991.17, "pctKeu": 34.11, "pctFisik": null, "keterangan": "", "isSubUnit": false}, {"no": 26, "organisasi": "SEKRETARIAT DAERAH", "kategori": "Sekretariat / Inspektorat / Lainnya", "pagu": 96583049790.0, "realLalu": 0.0, "realIni": 0.0, "realSd": 31773491501.0, "sisa": 64809558289.0, "pctKeu": 32.9, "pctFisik": null, "keterangan": "", "isSubUnit": false}, {"no": 27, "organisasi": "SEKRETARIAT DPRD", "kategori": "Sekretariat / Inspektorat / Lainnya", "pagu": 90612554275.0, "realLalu": 0.0, "realIni": 0.0, "realSd": 39372778290.0, "sisa": 51239775985.0, "pctKeu": 43.45, "pctFisik": null, "keterangan": "", "isSubUnit": false}, {"no": 28, "organisasi": "BADAN PERENCANAAN PEMBANGUNAN DAERAH", "kategori": "Badan", "pagu": 16773671361.0, "realLalu": 0.0, "realIni": 0.0, "realSd": 7462505600.0, "sisa": 9311165761.0, "pctKeu": 44.49, "pctFisik": null, "keterangan": "", "isSubUnit": false}, {"no": 29, "organisasi": "BADAN PENGELOLAAN KEUANGAN DAN ASET DAERAH", "kategori": "Badan", "pagu": 489761450647.0, "realLalu": 0.0, "realIni": 0.0, "realSd": 178299578925.0, "sisa": 311461871722.0, "pctKeu": 36.41, "pctFisik": null, "keterangan": "", "isSubUnit": false}, {"no": 30, "organisasi": "BADAN PENDAPATAN DAERAH", "kategori": "Badan", "pagu": 34588998608.0, "realLalu": 0.0, "realIni": 0.0, "realSd": 11968844207.0, "sisa": 22620154401.0, "pctKeu": 34.6, "pctFisik": null, "keterangan": "", "isSubUnit": false}, {"no": 31, "organisasi": "BADAN KEPEGAWAIAN DAN PENGEMBANGAN SUMBER DAYA MANUSIA", "kategori": "Badan", "pagu": 12461341618.0, "realLalu": 0.0, "realIni": 0.0, "realSd": 4650708145.0, "sisa": 7810633473.0, "pctKeu": 37.32, "pctFisik": null, "keterangan": "", "isSubUnit": false}, {"no": 32, "organisasi": "BADAN RISET DAN INOVASI DAERAH", "kategori": "Badan", "pagu": 3905791513.0, "realLalu": 0.0, "realIni": 0.0, "realSd": 1455193652.0, "sisa": 2450597861.0, "pctKeu": 37.26, "pctFisik": null, "keterangan": "", "isSubUnit": false}, {"no": 33, "organisasi": "INSPEKTORAT DAERAH", "kategori": "Sekretariat / Inspektorat / Lainnya", "pagu": 17411576756.0, "realLalu": 0.0, "realIni": 0.0, "realSd": 5903299705.0, "sisa": 11508277051.0, "pctKeu": 33.9, "pctFisik": null, "keterangan": "", "isSubUnit": false}, {"no": 34, "organisasi": "KECAMATAN BANDUNG", "kategori": "Kecamatan", "pagu": 4051289837.0, "realLalu": 0.0, "realIni": 0.0, "realSd": 1365615698.0, "sisa": 2685674139.0, "pctKeu": 33.71, "pctFisik": null, "keterangan": "", "isSubUnit": false}, {"no": 35, "organisasi": "KECAMATAN BESUKI", "kategori": "Kecamatan", "pagu": 3577364151.0, "realLalu": 0.0, "realIni": 0.0, "realSd": 1284987551.0, "sisa": 2292376600.0, "pctKeu": 35.92, "pctFisik": null, "keterangan": "", "isSubUnit": false}, {"no": 36, "organisasi": "KECAMATAN BOYOLANGU", "kategori": "Kecamatan", "pagu": 3306416462.0, "realLalu": 0.0, "realIni": 0.0, "realSd": 1210718737.0, "sisa": 2095697725.0, "pctKeu": 36.62, "pctFisik": null, "keterangan": "", "isSubUnit": false}, {"no": 37, "organisasi": "KECAMATAN CAMPURDARAT", "kategori": "Kecamatan", "pagu": 3110352957.0, "realLalu": 0.0, "realIni": 0.0, "realSd": 1439108052.0, "sisa": 1671244905.0, "pctKeu": 46.27, "pctFisik": null, "keterangan": "", "isSubUnit": false}, {"no": 38, "organisasi": "KECAMATAN GONDANG", "kategori": "Kecamatan", "pagu": 4344603456.0, "realLalu": 0.0, "realIni": 0.0, "realSd": 1988486553.0, "sisa": 2356116903.0, "pctKeu": 45.77, "pctFisik": null, "keterangan": "", "isSubUnit": false}, {"no": 39, "organisasi": "KECAMATAN KALIDAWIR", "kategori": "Kecamatan", "pagu": 3673666435.0, "realLalu": 0.0, "realIni": 0.0, "realSd": 1552116920.0, "sisa": 2121549515.0, "pctKeu": 42.25, "pctFisik": null, "keterangan": "", "isSubUnit": false}, {"no": 40, "organisasi": "KECAMATAN KARANGREJO", "kategori": "Kecamatan", "pagu": 3678577493.0, "realLalu": 0.0, "realIni": 0.0, "realSd": 1755498614.0, "sisa": 1923078879.0, "pctKeu": 47.72, "pctFisik": null, "keterangan": "", "isSubUnit": false}, {"no": 41, "organisasi": "KECAMATAN KAUMAN", "kategori": "Kecamatan", "pagu": 4063324279.0, "realLalu": 0.0, "realIni": 0.0, "realSd": 1564186526.0, "sisa": 2499137753.0, "pctKeu": 38.5, "pctFisik": null, "keterangan": "", "isSubUnit": false}, {"no": 42, "organisasi": "KECAMATAN KEDUNGWARU", "kategori": "Kecamatan", "pagu": 3821778515.0, "realLalu": 0.0, "realIni": 0.0, "realSd": 1494158721.0, "sisa": 2327619794.0, "pctKeu": 39.1, "pctFisik": null, "keterangan": "", "isSubUnit": false}, {"no": 43, "organisasi": "KECAMATAN NGANTRU", "kategori": "Kecamatan", "pagu": 3394959993.0, "realLalu": 0.0, "realIni": 0.0, "realSd": 1217089851.0, "sisa": 2177870142.0, "pctKeu": 35.85, "pctFisik": null, "keterangan": "", "isSubUnit": false}, {"no": 44, "organisasi": "KECAMATAN NGUNUT", "kategori": "Kecamatan", "pagu": 3822401957.0, "realLalu": 0.0, "realIni": 0.0, "realSd": 1649252565.0, "sisa": 2173149392.0, "pctKeu": 43.15, "pctFisik": null, "keterangan": "", "isSubUnit": false}, {"no": 45, "organisasi": "KECAMATAN PAGERWOJO", "kategori": "Kecamatan", "pagu": 3625776739.0, "realLalu": 0.0, "realIni": 0.0, "realSd": 1515992973.0, "sisa": 2109783766.0, "pctKeu": 41.81, "pctFisik": null, "keterangan": "", "isSubUnit": false}, {"no": 46, "organisasi": "KECAMATAN PAKEL", "kategori": "Kecamatan", "pagu": 3889489983.0, "realLalu": 0.0, "realIni": 0.0, "realSd": 1655027815.0, "sisa": 2234462168.0, "pctKeu": 42.55, "pctFisik": null, "keterangan": "", "isSubUnit": false}, {"no": 47, "organisasi": "KECAMATAN PUCANGLABAN", "kategori": "Kecamatan", "pagu": 3147304067.0, "realLalu": 0.0, "realIni": 0.0, "realSd": 1422659764.0, "sisa": 1724644303.0, "pctKeu": 45.2, "pctFisik": null, "keterangan": "", "isSubUnit": false}, {"no": 48, "organisasi": "KECAMATAN REJOTANGAN", "kategori": "Kecamatan", "pagu": 3473855771.0, "realLalu": 0.0, "realIni": 0.0, "realSd": 1541927745.0, "sisa": 1931928026.0, "pctKeu": 44.39, "pctFisik": null, "keterangan": "", "isSubUnit": false}, {"no": 49, "organisasi": "KECAMATAN SENDANG", "kategori": "Kecamatan", "pagu": 3036209560.0, "realLalu": 0.0, "realIni": 0.0, "realSd": 1378192357.0, "sisa": 1658017203.0, "pctKeu": 45.39, "pctFisik": null, "keterangan": "", "isSubUnit": false}, {"no": 50, "organisasi": "KECAMATAN SUMBERGEMPOL", "kategori": "Kecamatan", "pagu": 3574883749.0, "realLalu": 0.0, "realIni": 0.0, "realSd": 1460555094.0, "sisa": 2114328655.0, "pctKeu": 40.86, "pctFisik": null, "keterangan": "", "isSubUnit": false}, {"no": 51, "organisasi": "KECAMATAN TANGGUNGGUNUNG", "kategori": "Kecamatan", "pagu": 3918443570.0, "realLalu": 0.0, "realIni": 0.0, "realSd": 1557607222.0, "sisa": 2360836348.0, "pctKeu": 39.75, "pctFisik": null, "keterangan": "", "isSubUnit": false}, {"no": 52, "organisasi": "KECAMATAN TULUNGAGUNG", "kategori": "Kecamatan", "pagu": 27563235858.0, "realLalu": 0.0, "realIni": 0.0, "realSd": 9838712218.0, "sisa": 17724523640.0, "pctKeu": 35.7, "pctFisik": null, "keterangan": "", "isSubUnit": false}, {"no": 53, "organisasi": "BADAN KESATUAN BANGSA DAN POLITIK", "kategori": "Badan", "pagu": 16603738360.0, "realLalu": 0.0, "realIni": 0.0, "realSd": 3086515627.0, "sisa": 13517222733.0, "pctKeu": 18.59, "pctFisik": null, "keterangan": "", "isSubUnit": false}], "totalRow": {"pagu": 3355273760049.0, "realSd": 1097435727040.0, "sisa": 2257838033009.0, "pctKeu": 32.70778498, "pctFisik": null}}, "RFK sd NOVEMBER 2026": {"sheetName": "RFK sd NOVEMBER 2026", "format": "RFK", "title": "REKAPITULASI LAPORAN REALISASI FISIK DAN KEUANGAN PELAKSANAAN PROGRAM/KEGIATAN APBD - KABUPATEN TULUNGAGUNG TAHUN ANGGARAN 2026", "period": "s.d. November 2026", "records": [{"no": 1, "organisasi": "DINAS PENDIDIKAN", "kategori": "Dinas", "pagu": 885014121207.0, "realLalu": 409128173386.0, "realIni": 39735021757.0, "realSd": 448863195143.0, "sisa": 436150926064.0, "pctKeu": 50.72, "pctFisik": 81.39, "keterangan": "", "isSubUnit": false}, {"no": 2, "organisasi": "DINAS KESEHATAN", "kategori": "Dinas", "pagu": 910396094042.0, "realLalu": 781168265425.0, "realIni": 22114414791.0, "realSd": 803282680216.0, "sisa": 107113413826.0, "pctKeu": 88.23, "pctFisik": 90.38, "keterangan": "", "isSubUnit": false}, {"no": 3, "organisasi": "DINAS PEKERJAAN UMUM DAN PENATAAN RUANG", "kategori": "Dinas", "pagu": 354145736130.0, "realLalu": 145435513461.98, "realIni": 40287478161.0, "realSd": 185722991622.98, "sisa": 168422744507.0, "pctKeu": 52.44, "pctFisik": 60.0, "keterangan": "", "isSubUnit": false}, {"no": 4, "organisasi": "DINAS PERUMAHAN, KAWASAN PERMUKIMAN", "kategori": "Dinas", "pagu": 31284595388.0, "realLalu": 10240934004.0, "realIni": 7545195479.0, "realSd": 17786129483.0, "sisa": 13498465905.0, "pctKeu": 56.85, "pctFisik": 75.83, "keterangan": "", "isSubUnit": false}, {"no": 5, "organisasi": "DINAS LINGKUNGAN HIDUP", "kategori": "Dinas", "pagu": 38992483298.0, "realLalu": 22816890700.0, "realIni": 4053247228.0, "realSd": 26870137928.0, "sisa": 12122345370.0, "pctKeu": 68.91, "pctFisik": 80.0, "keterangan": "", "isSubUnit": false}, {"no": 6, "organisasi": "BADAN PENANGGULANGAN BENCANA DAERAH", "kategori": "Badan", "pagu": 9416233766.0, "realLalu": 5099237424.0, "realIni": 1044150678.0, "realSd": 6143388102.0, "sisa": 3272845664.0, "pctKeu": 65.24, "pctFisik": 70.35, "keterangan": "", "isSubUnit": false}, {"no": 7, "organisasi": "SATUAN POLISI PAMONG PRAJA", "kategori": "Sekretariat / Inspektorat / Lainnya", "pagu": 15405926708.0, "realLalu": 11099102176.0, "realIni": 1282457093.0, "realSd": 12381559269.0, "sisa": 3024367439.0, "pctKeu": 80.37, "pctFisik": 82.48, "keterangan": "", "isSubUnit": false}, {"no": 8, "organisasi": "DINAS PEMADAM KEBAKARAN DAN PENYELAMATAN", "kategori": "Dinas", "pagu": 12378547937.0, "realLalu": 5434680631.0, "realIni": 790888182.0, "realSd": 6152979124.0, "sisa": 6225568813.0, "pctKeu": 49.71, "pctFisik": 57.64, "keterangan": "", "isSubUnit": false}, {"no": 9, "organisasi": "DINAS SOSIAL", "kategori": "Dinas", "pagu": 14477915502.0, "realLalu": 6542164169.0, "realIni": 4162266028.0, "realSd": 10704430197.0, "sisa": 3773485305.0, "pctKeu": 73.94, "pctFisik": 46.91, "keterangan": "", "isSubUnit": false}, {"no": 10, "organisasi": "DINAS TENAGA KERJA DAN TRANSMIGRASI", "kategori": "Dinas", "pagu": 13104073481.0, "realLalu": 5458611874.0, "realIni": 3296431941.0, "realSd": 8755043815.0, "sisa": 4349029666.0, "pctKeu": 66.81, "pctFisik": 82.11, "keterangan": "", "isSubUnit": false}, {"no": 11, "organisasi": "DINAS KELUARGA BERENCANA, PEMBERDAYAAN PEREMPUAN DAN PERLINDUNGAN ANAK", "kategori": "Dinas", "pagu": 17944187547.0, "realLalu": 12010383519.0, "realIni": 1307299292.0, "realSd": 13317682811.0, "sisa": 4626504736.0, "pctKeu": 74.22, "pctFisik": 77.0, "keterangan": "", "isSubUnit": false}, {"no": 12, "organisasi": "DINAS KETAHANAN PANGAN", "kategori": "Dinas", "pagu": 8076478066.0, "realLalu": 5573670203.0, "realIni": 747796307.0, "realSd": 6321466510.0, "sisa": 1755011556.0, "pctKeu": 78.27, "pctFisik": 88.27, "keterangan": "", "isSubUnit": false}, {"no": 13, "organisasi": "DINAS KEPENDUDUKAN DAN PENCATATAN SIPIL", "kategori": "Dinas", "pagu": 10755894062.0, "realLalu": 7790941518.0, "realIni": 755491196.0, "realSd": 8546432714.0, "sisa": 2209461348.0, "pctKeu": 79.46, "pctFisik": 88.0, "keterangan": "", "isSubUnit": false}, {"no": 14, "organisasi": "DINAS PEMBERDAYAAN MASYARAKAT DAN DESA", "kategori": "Dinas", "pagu": 15505076202.0, "realLalu": 9539069461.0, "realIni": 1807448397.0, "realSd": 11346517858.0, "sisa": 4158558344.0, "pctKeu": 73.18, "pctFisik": 75.0, "keterangan": "", "isSubUnit": false}, {"no": 15, "organisasi": "DINAS PERHUBUNGAN", "kategori": "Dinas", "pagu": 66947597548.0, "realLalu": 39244460128.0, "realIni": 4998356413.0, "realSd": 44242816541.0, "sisa": 22704781007.0, "pctKeu": 66.09, "pctFisik": 76.61, "keterangan": "", "isSubUnit": false}, {"no": 16, "organisasi": "DINAS KOMUNIKASI DAN INFORMATIKA", "kategori": "Dinas", "pagu": 14017661064.5, "realLalu": 7348448023.0, "realIni": 822047990.0, "realSd": 8170496013.0, "sisa": 5847165052.0, "pctKeu": 58.29, "pctFisik": 52.45, "keterangan": "", "isSubUnit": false}, {"no": 17, "organisasi": "DINAS KOPERASI DAN USAHA MIKRO", "kategori": "Dinas", "pagu": 9050674823.0, "realLalu": 6333484225.0, "realIni": 775169361.0, "realSd": 7108653586.0, "sisa": 1942021237.0, "pctKeu": 78.54, "pctFisik": 85.28, "keterangan": "", "isSubUnit": false}, {"no": 18, "organisasi": "DINAS PENANAMAN MODAL DAN PELAYANAN TERPADU SATU PINTU", "kategori": "Dinas", "pagu": 5696972114.0, "realLalu": 3683991492.0, "realIni": 659244205.0, "realSd": 3688660552.0, "sisa": 2008311562.0, "pctKeu": 64.75, "pctFisik": 66.5, "keterangan": "", "isSubUnit": false}, {"no": 19, "organisasi": "DINAS PEMUDA DAN OLAHRAGA", "kategori": "Dinas", "pagu": 19959296182.0, "realLalu": 9723091004.0, "realIni": 4979509309.0, "realSd": 14702600313.0, "sisa": 5256695869.0, "pctKeu": 73.66, "pctFisik": 54.09, "keterangan": "", "isSubUnit": false}, {"no": 20, "organisasi": "DINAS KEBUDAYAAN DAN PARIWISATA", "kategori": "Dinas", "pagu": 18438481089.0, "realLalu": 9584110142.0, "realIni": 3329710972.0, "realSd": 12913821114.0, "sisa": 5524659975.0, "pctKeu": 70.04, "pctFisik": 50.72, "keterangan": "", "isSubUnit": false}, {"no": 21, "organisasi": "DINAS PERPUSTAKAAN DAN KEARSIPAN", "kategori": "Dinas", "pagu": 6542135576.0, "realLalu": 4302285269.0, "realIni": 629928385.0, "realSd": 4932213654.0, "sisa": 1609921922.0, "pctKeu": 75.39, "pctFisik": 75.39, "keterangan": "", "isSubUnit": false}, {"no": 22, "organisasi": "DINAS PERIKANAN", "kategori": "Dinas", "pagu": 8912470079.0, "realLalu": 5994158504.0, "realIni": 527498115.0, "realSd": 6521656619.0, "sisa": 2390813460.0, "pctKeu": 73.17, "pctFisik": 74.04, "keterangan": "", "isSubUnit": false}, {"no": 23, "organisasi": "DINAS PERTANIAN", "kategori": "Dinas", "pagu": 21121843063.0, "realLalu": 7818418212.0, "realIni": 3641373720.0, "realSd": 11459791932.0, "sisa": 9662051131.0, "pctKeu": 54.26, "pctFisik": 45.53, "keterangan": "", "isSubUnit": false}, {"no": 24, "organisasi": "DINAS PETERNAKAN DAN KESEHATAN HEWAN", "kategori": "Dinas", "pagu": 15159432410.0, "realLalu": 9752867099.0, "realIni": 2155064287.0, "realSd": 11907931386.0, "sisa": 5399365311.0, "pctKeu": 78.55, "pctFisik": 92.0, "keterangan": "", "isSubUnit": false}, {"no": 25, "organisasi": "DINAS PERINDUSTRIAN DAN PERDAGANGAN", "kategori": "Dinas", "pagu": 30197094503.0, "realLalu": 19452430539.0, "realIni": 3435753720.0, "realSd": 22888184259.0, "sisa": 7308910244.0, "pctKeu": 75.8, "pctFisik": 85.0, "keterangan": "", "isSubUnit": false}, {"no": 26, "organisasi": "SEKRETARIAT DAERAH", "kategori": "Sekretariat / Inspektorat / Lainnya", "pagu": 101988535556.0, "realLalu": 61982804111.0, "realIni": 13749945953.0, "realSd": 75732750064.0, "sisa": 26255785492.0, "pctKeu": 74.26, "pctFisik": 63.3, "keterangan": "", "isSubUnit": false}, {"no": null, "organisasi": "BAGIAN ADMINISTRASI PEMBANGUNAN", "kategori": "Bagian Setda", "pagu": 743150880.0, "realLalu": 350415853.0, "realIni": 189340458.0, "realSd": 539756311.0, "sisa": 203394569.0, "pctKeu": 72.63, "pctFisik": 75.89, "keterangan": "", "isSubUnit": true}, {"no": null, "organisasi": "BAGIAN HUKUM", "kategori": "Bagian Setda", "pagu": 822550000.0, "realLalu": 406032247.0, "realIni": 71592600.0, "realSd": 477624847.0, "sisa": 344925153.0, "pctKeu": 58.07, "pctFisik": 60.8, "keterangan": "", "isSubUnit": true}, {"no": null, "organisasi": "BAGIAN KESEJAHTERAAN RAKYAT", "kategori": "Bagian Setda", "pagu": 25097760900.0, "realLalu": 14108355527.0, "realIni": 4626812083.0, "realSd": 18735167610.0, "sisa": 6362593290.0, "pctKeu": 74.65, "pctFisik": 77.8, "keterangan": "", "isSubUnit": true}, {"no": null, "organisasi": "BAGIAN ORGANISASI", "kategori": "Bagian Setda", "pagu": 1338015000.0, "realLalu": 921315093.0, "realIni": 192663550.0, "realSd": 1113978643.0, "sisa": 224036357.0, "pctKeu": 83.26, "pctFisik": 85.9, "keterangan": "", "isSubUnit": true}, {"no": null, "organisasi": "BAGIAN PENGADAAN BARANG & JASA", "kategori": "Bagian Setda", "pagu": 1003065600.0, "realLalu": 620369500.0, "realIni": 181784000.0, "realSd": 802153500.0, "sisa": 200912100.0, "pctKeu": 79.97, "pctFisik": 80.0, "keterangan": "", "isSubUnit": true}, {"no": null, "organisasi": "BAGIAN PEREKONOMIAN DAN SDA", "kategori": "Bagian Setda", "pagu": 521005500.0, "realLalu": 290813693.0, "realIni": 84241481.0, "realSd": 375055174.0, "sisa": 145950326.0, "pctKeu": 71.99, "pctFisik": 73.76, "keterangan": "", "isSubUnit": true}, {"no": null, "organisasi": "BAGIAN PERENCANAAN DAN KEUANGAN", "kategori": "Bagian Setda", "pagu": 28021831616.0, "realLalu": 2704781967.0, "realIni": 20570859793.0, "realSd": 23275641760.0, "sisa": 4746189856.0, "pctKeu": 83.06, "pctFisik": 85.0, "keterangan": "", "isSubUnit": true}, {"no": null, "organisasi": "BAGIAN PROTOKOL DAN KOMUNIKASI PIMPINAN", "kategori": "Bagian Setda", "pagu": 8052721400.0, "realLalu": 5532563800.0, "realIni": 1104976183.0, "realSd": 6637539983.0, "sisa": 1415181417.0, "pctKeu": 82.43, "pctFisik": 71.34, "keterangan": "", "isSubUnit": true}, {"no": null, "organisasi": "BAGIAN TATA PEMERINTAHAN", "kategori": "Bagian Setda", "pagu": 1183042000.0, "realLalu": 797411890.0, "realIni": 187354500.0, "realSd": 984766390.0, "sisa": 198275610.0, "pctKeu": 83.24, "pctFisik": 86.27, "keterangan": "", "isSubUnit": true}, {"no": null, "organisasi": "BAGIAN UMUM", "kategori": "Bagian Setda", "pagu": 35205392660.0, "realLalu": 17823119019.0, "realIni": 4967946827.0, "realSd": 22791065846.0, "sisa": 12414326814.0, "pctKeu": 64.74, "pctFisik": 66.8, "keterangan": "", "isSubUnit": true}, {"no": 27, "organisasi": "SEKRETARIAT DPRD", "kategori": "Sekretariat / Inspektorat / Lainnya", "pagu": 97366440283.0, "realLalu": 69777818406.0, "realIni": 8762304153.0, "realSd": 78540122559.0, "sisa": 18826317724.0, "pctKeu": 80.66, "pctFisik": 84.6, "keterangan": "", "isSubUnit": false}, {"no": 28, "organisasi": "BADAN PERENCANAAN PEMBANGUNAN DAERAH", "kategori": "Badan", "pagu": 18788148170.0, "realLalu": 13050613772.0, "realIni": 1779980308.0, "realSd": 14830594080.0, "sisa": 3957554090.0, "pctKeu": 78.94, "pctFisik": 80.6, "keterangan": "", "isSubUnit": false}, {"no": 29, "organisasi": "BADAN PENGELOLAAN KEUANGAN DAN ASET DAERAH", "kategori": "Badan", "pagu": 514113287780.11, "realLalu": 245960187710.0, "realIni": 14320692860.0, "realSd": 260280880570.0, "sisa": 253832407210.0, "pctKeu": 50.63, "pctFisik": 50.63, "keterangan": "", "isSubUnit": false}, {"no": 30, "organisasi": "BADAN PENDAPATAN DAERAH", "kategori": "Badan", "pagu": 36030878108.0, "realLalu": 23530550483.0, "realIni": 2694640716.0, "realSd": 26225191199.0, "sisa": 9805686909.0, "pctKeu": 72.79, "pctFisik": 83.36, "keterangan": "", "isSubUnit": false}, {"no": 31, "organisasi": "BADAN KEPEGAWAIAN DAN PENGEMBANGAN SUMBER DAYA MANUSIA", "kategori": "Badan", "pagu": 13008227059.0, "realLalu": 8586595011.0, "realIni": 1764183109.0, "realSd": 10350778120.0, "sisa": 2657448939.0, "pctKeu": 79.57, "pctFisik": 86.76, "keterangan": "", "isSubUnit": false}, {"no": 32, "organisasi": "BADAN RISET DAN INOVASI DAERAH", "kategori": "Badan", "pagu": 4413159542.0, "realLalu": 2702650128.0, "realIni": 373230478.0, "realSd": 3075880606.0, "sisa": 1337278936.0, "pctKeu": 69.7, "pctFisik": 85.38, "keterangan": "", "isSubUnit": false}, {"no": 33, "organisasi": "INSPEKTORAT DAERAH", "kategori": "Sekretariat / Inspektorat / Lainnya", "pagu": 16468339660.0, "realLalu": 10185025127.0, "realIni": 2329880554.0, "realSd": 12514905681.0, "sisa": 3953433979.0, "pctKeu": 75.99, "pctFisik": 64.43, "keterangan": "", "isSubUnit": false}, {"no": 34, "organisasi": "KECAMATAN BANDUNG", "kategori": "Kecamatan", "pagu": 3798647270.0, "realLalu": 2610448875.0, "realIni": 290908642.0, "realSd": 2901357517.0, "sisa": 897289753.0, "pctKeu": 76.38, "pctFisik": 78.56, "keterangan": "", "isSubUnit": false}, {"no": 35, "organisasi": "KECAMATAN BESUKI", "kategori": "Kecamatan", "pagu": 2978159771.0, "realLalu": 2142132185.0, "realIni": 244667982.0, "realSd": 2386800167.0, "sisa": 591359604.0, "pctKeu": 80.14, "pctFisik": 85.0, "keterangan": "", "isSubUnit": false}, {"no": 36, "organisasi": "KECAMATAN BOYOLANGU", "kategori": "Kecamatan", "pagu": 3056248266.0, "realLalu": 2043807192.0, "realIni": 394100526.0, "realSd": 2437907718.0, "sisa": 618340548.0, "pctKeu": 79.77, "pctFisik": 86.08, "keterangan": "", "isSubUnit": false}, {"no": 37, "organisasi": "KECAMATAN CAMPURDARAT", "kategori": "Kecamatan", "pagu": 3183258966.0, "realLalu": 2339913375.0, "realIni": 303454405.0, "realSd": 2643367780.0, "sisa": 539891186.0, "pctKeu": 83.04, "pctFisik": 86.51, "keterangan": "", "isSubUnit": false}, {"no": 38, "organisasi": "KECAMATAN GONDANG", "kategori": "Kecamatan", "pagu": 4265754684.0, "realLalu": 3120326067.0, "realIni": 304724661.0, "realSd": 3425050728.0, "sisa": 840703956.0, "pctKeu": 80.29, "pctFisik": 86.3, "keterangan": "", "isSubUnit": false}, {"no": 39, "organisasi": "KECAMATAN KALIDAWIR", "kategori": "Kecamatan", "pagu": 3409394855.0, "realLalu": 2483095412.0, "realIni": 259173545.0, "realSd": 2742268957.0, "sisa": 667125898.0, "pctKeu": 80.43, "pctFisik": 85.0, "keterangan": "", "isSubUnit": false}, {"no": 40, "organisasi": "KECAMATAN KARANGREJO", "kategori": "Kecamatan", "pagu": 3806703886.0, "realLalu": 2802533527.0, "realIni": 306237619.0, "realSd": 3108771146.0, "sisa": 697932740.0, "pctKeu": 81.67, "pctFisik": 82.67, "keterangan": "", "isSubUnit": false}, {"no": 41, "organisasi": "KECAMATAN KAUMAN", "kategori": "Kecamatan", "pagu": 3706487186.0, "realLalu": 2294377999.0, "realIni": 248666819.0, "realSd": 2543044818.0, "sisa": 1163442368.0, "pctKeu": 68.61, "pctFisik": 77.44, "keterangan": "", "isSubUnit": false}, {"no": 42, "organisasi": "KECAMATAN KEDUNGWARU", "kategori": "Kecamatan", "pagu": 3663811819.0, "realLalu": 2451499947.0, "realIni": 360349498.0, "realSd": 2811849445.0, "sisa": 851962374.0, "pctKeu": 76.75, "pctFisik": 79.39, "keterangan": "", "isSubUnit": false}, {"no": 43, "organisasi": "KECAMATAN NGANTRU", "kategori": "Kecamatan", "pagu": 3092406237.0, "realLalu": 2233425551.0, "realIni": 286057374.0, "realSd": 2519482925.0, "sisa": 572923312.0, "pctKeu": 81.47, "pctFisik": 82.0, "keterangan": "", "isSubUnit": false}, {"no": 44, "organisasi": "KECAMATAN NGUNUT", "kategori": "Kecamatan", "pagu": 3822401957.0, "realLalu": 2621384855.0, "realIni": 0.0, "realSd": 2621384855.0, "sisa": 1201017102.0, "pctKeu": 68.58, "pctFisik": 62.3, "keterangan": "", "isSubUnit": false}, {"no": 45, "organisasi": "KECAMATAN PAGERWOJO", "kategori": "Kecamatan", "pagu": 3681819470.0, "realLalu": 2548970383.0, "realIni": 279953528.0, "realSd": 2828923911.0, "sisa": 852895559.0, "pctKeu": 76.83, "pctFisik": 76.97, "keterangan": "", "isSubUnit": false}, {"no": 46, "organisasi": "KECAMATAN PAKEL", "kategori": "Kecamatan", "pagu": 3571682584.0, "realLalu": 2657015586.0, "realIni": 251871589.0, "realSd": 2908887175.0, "sisa": 662795409.0, "pctKeu": 81.44, "pctFisik": 80.0, "keterangan": "", "isSubUnit": false}, {"no": 47, "organisasi": "KECAMATAN PUCANGLABAN", "kategori": "Kecamatan", "pagu": 3594325429.0, "realLalu": 2297404059.0, "realIni": 290023752.0, "realSd": 2587427811.0, "sisa": 1006897618.0, "pctKeu": 71.99, "pctFisik": 65.92, "keterangan": "", "isSubUnit": false}, {"no": 48, "organisasi": "KECAMATAN REJOTANGAN", "kategori": "Kecamatan", "pagu": 3561646668.0, "realLalu": 2516909795.0, "realIni": 265305703.0, "realSd": 2782215498.0, "sisa": 779431170.0, "pctKeu": 78.12, "pctFisik": 80.99, "keterangan": "", "isSubUnit": false}, {"no": 49, "organisasi": "KECAMATAN SENDANG", "kategori": "Kecamatan", "pagu": 3141609997.0, "realLalu": 2261705154.0, "realIni": 266297271.0, "realSd": 2528002425.0, "sisa": 613607572.0, "pctKeu": 80.47, "pctFisik": 67.01, "keterangan": "", "isSubUnit": false}, {"no": 50, "organisasi": "KECAMATAN SUMBERGEMPOL", "kategori": "Kecamatan", "pagu": 3361423316.0, "realLalu": 2422113034.0, "realIni": 214926921.0, "realSd": 2637039955.0, "sisa": 724383361.0, "pctKeu": 78.45, "pctFisik": 79.55, "keterangan": "", "isSubUnit": false}, {"no": 51, "organisasi": "KECAMATAN TANGGUNGGUNUNG", "kategori": "Kecamatan", "pagu": 3616444644.0, "realLalu": 2742160258.0, "realIni": 113239908.0, "realSd": 2855400166.0, "sisa": 761044478.0, "pctKeu": 78.96, "pctFisik": 90.0, "keterangan": "", "isSubUnit": false}, {"no": 52, "organisasi": "KECAMATAN TULUNGAGUNG", "kategori": "Kecamatan", "pagu": 31040329968.0, "realLalu": 18086045882.0, "realIni": 3532098391.0, "realSd": 21618144273.0, "sisa": 9422185695.0, "pctKeu": 69.65, "pctFisik": 72.0, "keterangan": "", "isSubUnit": false}, {"no": 53, "organisasi": "BADAN KESATUAN BANGSA DAN POLITIK", "kategori": "Badan", "pagu": 16891750400.0, "realLalu": 12584848466.0, "realIni": 1186322894.0, "realSd": 13771171360.0, "sisa": 3120579040.0, "pctKeu": 81.53, "pctFisik": 92.18, "keterangan": "", "isSubUnit": false}], "totalRow": {"pagu": 3466362345319.0, "realLalu": 2071611744939.0, "realIni": 210056482166.0, "realSd": 2280941062271.0, "sisa": 1187569147335.0, "pctKeu": 65.8, "pctFisik": 66.83}}};
+
+    // =========================================================================
+    // 2. APPLICATION STATE
+    // =========================================================================
+    const STORAGE_KEY = "rfk_apbd_dashboard_v1";
+    let state = {
+      fileName: DEFAULT_WORKBOOK_META.fileName,
+      sheets: structuredClone(DEFAULT_SHEETS),
+      activeSheet: DEFAULT_WORKBOOK_META.defaultSheet,
+      search: "",
+      category: "ALL",
+      status: "ALL",
+      showSubUnits: false,
+      sortKey: "no",
+      sortDir: "asc",
+      pctChartMode: "TOP",
+      targetPct: 85,
+      watchlistTab: "SISA"
+    };
+
+    let charts = {
+      topPagu: null,
+      pctCompare: null,
+      category: null,
+      multiSheet: null
+    };
+
+    // =========================================================================
+    // 3. FORMATTING & UTILITY HELPERS
+    // =========================================================================
+    function formatRupiahFull(val) {
+      const n = Number(val) || 0;
+      return "Rp " + Math.round(n).toLocaleString("id-ID");
+    }
+
+    function formatRupiahShort(val) {
+      const n = Number(val) || 0;
+      const abs = Math.abs(n);
+      if (abs >= 1e12) return "Rp " + (n / 1e12).toFixed(2).replace(".", ",") + " T";
+      if (abs >= 1e9) return "Rp " + (n / 1e9).toFixed(2).replace(".", ",") + " M";
+      if (abs >= 1e6) return "Rp " + (n / 1e6).toFixed(1).replace(".", ",") + " Jt";
+      return "Rp " + Math.round(n).toLocaleString("id-ID");
+    }
+
+    function formatPct(val) {
+      if (val === null || val === undefined || isNaN(val)) return "-";
+      return Number(val).toFixed(2).replace(".", ",") + "%";
+    }
+
+    function escapeHtml(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function showToast(message, type = "info") {
+      const container = document.getElementById("toastContainer");
+      const colors = {
+        info: "bg-slate-900 text-white",
+        success: "bg-emerald-600 text-white",
+        error: "bg-rose-600 text-white"
+      };
+      const el = document.createElement("div");
+      el.className = `${colors[type] || colors.info} px-4 py-3 rounded-xl shadow-lg text-xs sm:text-sm font-medium flex items-center justify-between gap-3 transition-all`;
+      el.innerHTML = `<span>${escapeHtml(message)}</span>`;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = "0";
+        setTimeout(() => el.remove(), 300);
+      }, 3600);
+    }
+
+    function toNum(v) {
+      if (v === null || v === undefined || v === "") return 0;
+      if (typeof v === "number") return isFinite(v) ? v : 0;
+      let s = String(v).trim().replace(/\s+/g, "").replace(/%/g, "");
+      if (!s || s === "-" || s === "::" || s === ",") return 0;
+      if (s.includes(",") && !s.includes(".")) {
+        s = s.replace(",", ".");
+      } else if (s.includes(",") && s.includes(".")) {
+        // e.g. 1.234.567,89
+        s = s.replace(/\./g, "").replace(",", ".");
+      }
+      const n = parseFloat(s);
+      return isFinite(n) ? n : 0;
+    }
+
+    function categorizeOpd(name) {
+      const u = String(name || "").toUpperCase().trim();
+      if (u.startsWith("KECAMATAN")) return "Kecamatan";
+      if (u.startsWith("DINAS")) return "Dinas";
+      if (u.startsWith("BADAN")) return "Badan";
+      if (u.startsWith("BAGIAN")) return "Bagian Setda";
+      return "Sekretariat / Inspektorat / Lainnya";
+    }
+
+    // =========================================================================
+    // 4. SMART EXCEL / CSV PARSER (CLIENT-SIDE VIA SHEETJS)
+    // =========================================================================
+    function parseWorkbook(wb, fileName) {
+      const parsedSheets = {};
+      for (const sheetName of wb.SheetNames) {
+        const ws = wb.Sheets[sheetName];
+        const rows = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: null });
+        if (!rows || rows.length < 3) continue;
+
+        // Find header row containing Organisasi or SKPD
+        let headerIdx = -1;
+        let format = "RFK";
+        for (let i = 0; i < Math.min(rows.length, 15); i++) {
+          const rowStr = (rows[i] || []).map(c => String(c || "").toUpperCase().trim());
+          if (rowStr.includes("ORGANISASI")) {
+            headerIdx = i;
+            format = "RFK";
+            break;
+          }
+          if (rowStr.includes("SKPD") || rowStr.includes("NAMA SKPD") || rowStr.includes("NAMA OPD")) {
+            headerIdx = i;
+            format = "BPKAD";
+            break;
+          }
+        }
+        if (headerIdx === -1) continue;
+
+        // Extract title & period from rows above header
+        const metaLines = [];
+        let period = sheetName;
+        for (let i = 0; i < headerIdx; i++) {
+          const firstNonEmpty = (rows[i] || []).find(c => c !== null && String(c).trim() !== "");
+          if (firstNonEmpty) {
+            const txt = String(firstNonEmpty).trim();
+            metaLines.push(txt);
+            if (/bulan|januari|februari|maret|april|mei|juni|juli|agustus|september|oktober|november|desember|s\.?d\.?/i.test(txt)) {
+              period = txt.replace(/^bulan\s*:\s*/i, "").trim();
+            }
+          }
+        }
+
+        // Determine start of data rows (skip sub-header row if RFK has 'Bulan Lalu')
+        let dataStart = headerIdx + 1;
+        if (dataStart < rows.length) {
+          const nextRowStr = (rows[dataStart] || []).map(c => String(c || "").toUpperCase().trim());
+          if (nextRowStr.some(s => s.includes("BULAN LALU") || s === "KEU." || s === "FISIK")) {
+            dataStart++;
+          }
+        }
+
+        // Map column indices dynamically from header row
+        const hdr = (rows[headerIdx] || []).map(c => String(c || "").toUpperCase().trim());
+        const noCol = Math.max(0, hdr.findIndex(h => h === "NO" || h === "NO."));
+        const orgCol = hdr.findIndex(h => h.includes("ORGANISASI") || h.includes("SKPD") || h.includes("OPD"));
+
+        const records = [];
+        let totalRow = null;
+
+        for (let r = dataStart; r < rows.length; r++) {
+          const row = rows[r] || [];
+          const noVal = row[noCol];
+          const orgVal = row[orgCol];
+          const noUpper = String(noVal || "").trim().toUpperCase();
+          const orgUpper = String(orgVal || "").trim().toUpperCase();
+
+          if (noUpper === "TOTAL" || noUpper === "JUMLAH" || orgUpper === "TOTAL" || orgUpper === "JUMLAH") {
+            if (format === "BPKAD") {
+              const anggCol = hdr.findIndex(h => h.includes("ANGGARAN") || h.includes("PAGU"));
+              const realCol = hdr.findIndex(h => h.includes("REALISASI"));
+              const pctCol = hdr.findIndex(h => h === "%");
+              const pagu = toNum(row[anggCol >= 0 ? anggCol : 2]);
+              const realSd = toNum(row[realCol >= 0 ? realCol : 3]);
+              totalRow = {
+                pagu,
+                realSd,
+                sisa: pagu - realSd,
+                pctKeu: pctCol >= 0 ? toNum(row[pctCol]) : (pagu > 0 ? (realSd / pagu) * 100 : 0),
+                pctFisik: null
+              };
+            } else {
+              const pagu = toNum(row[2]);
+              const realLalu = toNum(row[3]);
+              const realIni = toNum(row[4]);
+              const realSd = toNum(row[5]);
+              const sisa = toNum(row[6]);
+              const pctKeu = toNum(row[7]);
+              const pctFisik = toNum(row[8]);
+              totalRow = { pagu, realLalu, realIni, realSd, sisa, pctKeu, pctFisik };
+            }
+            break;
+          }
+
+          if (!orgVal || String(orgVal).trim() === "") continue;
+          const orgName = String(orgVal).trim();
+
+          if (format === "BPKAD") {
+            const anggCol = hdr.findIndex(h => h.includes("ANGGARAN") || h.includes("PAGU"));
+            const realCol = hdr.findIndex(h => h.includes("REALISASI"));
+            const pctCol = hdr.findIndex(h => h === "%");
+            const pagu = toNum(row[anggCol >= 0 ? anggCol : 2]);
+            const realSd = toNum(row[realCol >= 0 ? realCol : 3]);
+            const pctKeu = pctCol >= 0 ? toNum(row[pctCol]) : (pagu > 0 ? (realSd / pagu) * 100 : 0);
+            records.push({
+              no: typeof noVal === "number" ? Math.round(noVal) : (parseInt(noVal, 10) || null),
+              organisasi: orgName,
+              kategori: categorizeOpd(orgName),
+              pagu,
+              realLalu: 0,
+              realIni: 0,
+              realSd,
+              sisa: pagu - realSd,
+              pctKeu: Math.round(pctKeu * 100) / 100,
+              pctFisik: null,
+              keterangan: "",
+              isSubUnit: false
+            });
+          } else {
+            const hasNo = noVal !== null && noVal !== undefined && String(noVal).trim() !== "";
+            const pagu = toNum(row[2]);
+            const realLalu = toNum(row[3]);
+            const realIni = toNum(row[4]);
+            const realSd = toNum(row[5]);
+            const sisa = row[6] !== null && row[6] !== undefined ? toNum(row[6]) : (pagu - realSd);
+            const pctKeu = row[7] !== null && row[7] !== undefined ? toNum(row[7]) : (pagu > 0 ? (realSd / pagu) * 100 : 0);
+            const pctFisik = row[8] !== null && row[8] !== undefined ? toNum(row[8]) : 0;
+            const ket = row[9] ? String(row[9]).trim() : "";
+
+            records.push({
+              no: hasNo ? (typeof noVal === "number" ? Math.round(noVal) : (parseInt(noVal, 10) || null)) : null,
+              organisasi: orgName,
+              kategori: categorizeOpd(orgName),
+              pagu,
+              realLalu,
+              realIni,
+              realSd,
+              sisa,
+              pctKeu: Math.round(pctKeu * 100) / 100,
+              pctFisik: Math.round(pctFisik * 100) / 100,
+              keterangan: ket,
+              isSubUnit: !hasNo
+            });
+          }
+        }
+
+        if (records.length > 0) {
+          if (!totalRow) {
+            const topRecs = records.filter(r => !r.isSubUnit);
+            const sumPagu = topRecs.reduce((a, b) => a + b.pagu, 0);
+            const sumReal = topRecs.reduce((a, b) => a + b.realSd, 0);
+            const sumLalu = topRecs.reduce((a, b) => a + b.realLalu, 0);
+            const sumIni = topRecs.reduce((a, b) => a + b.realIni, 0);
+            const sumSisa = topRecs.reduce((a, b) => a + b.sisa, 0);
+            const avgFisik = format === "RFK" && topRecs.length
+              ? topRecs.reduce((a, b) => a + (b.pctFisik || 0), 0) / topRecs.length
+              : null;
+            totalRow = {
+              pagu: sumPagu,
+              realLalu: sumLalu,
+              realIni: sumIni,
+              realSd: sumReal,
+              sisa: sumSisa,
+              pctKeu: sumPagu > 0 ? Math.round((sumReal / sumPagu) * 10000) / 100 : 0,
+              pctFisik: avgFisik !== null ? Math.round(avgFisik * 100) / 100 : null
+            };
+          }
+
+          parsedSheets[sheetName] = {
+            sheetName,
+            format,
+            title: metaLines.slice(0, 2).join(" - ") || fileName,
+            period,
+            records,
+            totalRow
+          };
+        }
+      }
+      return parsedSheets;
+    }
+
+    function handleFileUpload(file) {
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function (e) {
+        try {
+          const data = new Uint8Array(e.target.result);
+          const wb = XLSX.read(data, { type: "array" });
+          const parsed = parseWorkbook(wb, file.name);
+          const sheetKeys = Object.keys(parsed);
+          if (sheetKeys.length === 0) {
+            showToast("Format tabel tidak dikenali. Pastikan ada kolom 'Organisasi' atau 'OPD'.", "error");
+            return;
+          }
+          state.fileName = file.name;
+          state.sheets = parsed;
+          // Prefer last RFK sheet or first sheet
+          const rfkSheet = sheetKeys.slice().reverse().find(k => /rfk/i.test(k));
+          state.activeSheet = rfkSheet || sheetKeys[0];
+          state.search = "";
+          state.category = "ALL";
+          state.status = "ALL";
+          document.getElementById("searchInput").value = "";
+          document.getElementById("statusSelect").value = "ALL";
+
+          saveToStorage();
+          renderAll();
+          showToast(`Berhasil memuat ${sheetKeys.length} sheet dari "${file.name}"`, "success");
+        } catch (err) {
+          console.error(err);
+          showToast("Gagal membaca file Excel/CSV. Periksa kembali file Anda.", "error");
+        }
+      };
+      reader.readAsArrayBuffer(file);
+    }
+
+    function saveToStorage() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({
+          fileName: state.fileName,
+          sheets: state.sheets,
+          activeSheet: state.activeSheet
+        }));
+      } catch (e) {
+        // Ignore storage quota or sandbox restrictions
+      }
+    }
+
+    function loadFromStorage() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        if (parsed && parsed.sheets && Object.keys(parsed.sheets).length > 0) {
+          state.fileName = parsed.fileName || DEFAULT_WORKBOOK_META.fileName;
+          state.sheets = parsed.sheets;
+          state.activeSheet = parsed.sheets[parsed.activeSheet]
+            ? parsed.activeSheet
+            : Object.keys(parsed.sheets)[0];
+        }
+      } catch (e) {
+        // Ignore
+      }
+    }
+
+    // =========================================================================
+    // 5. FILTERING & COMPUTATION
+    // =========================================================================
+    function getActiveSheetObj() {
+      return state.sheets[state.activeSheet] || Object.values(state.sheets)[0];
+    }
+
+    function getFilteredRecords() {
+      const sheet = getActiveSheetObj();
+      if (!sheet) return [];
+      const q = state.search.trim().toLowerCase();
+
+      return sheet.records.filter(r => {
+        if (!state.showSubUnits && r.isSubUnit) return false;
+        if (q && !r.organisasi.toLowerCase().includes(q)) return false;
+        if (state.category !== "ALL" && r.kategori !== state.category) return false;
+        if (state.status === "HIGH" && r.pctKeu < 75) return false;
+        if (state.status === "MED" && (r.pctKeu < 50 || r.pctKeu >= 75)) return false;
+        if (state.status === "LOW" && r.pctKeu >= 50) return false;
+        return true;
+      });
+    }
+
+    function getSortedRecords(records) {
+      const dir = state.sortDir === "asc" ? 1 : -1;
+      const key = state.sortKey;
+      return records.slice().sort((a, b) => {
+        const va = a[key];
+        const vb = b[key];
+        if (key === "organisasi") {
+          return String(va).localeCompare(String(vb), "id") * dir;
+        }
+        const na = va === null || va === undefined ? 999999 : Number(va);
+        const nb = vb === null || vb === undefined ? 999999 : Number(vb);
+        return (na - nb) * dir;
+      });
+    }
+
+    // =========================================================================
+    // 6. RENDERING FUNCTIONS
+    // =========================================================================
+    function renderHeaderAndControls() {
+      const sheet = getActiveSheetObj();
+      const select = document.getElementById("sheetSelect");
+      select.innerHTML = "";
+      for (const name of Object.keys(state.sheets)) {
+        const opt = document.createElement("option");
+        opt.value = name;
+        opt.textContent = name;
+        if (name === state.activeSheet) opt.selected = true;
+        select.appendChild(opt);
+      }
+
+      document.getElementById("periodBadge").textContent = sheet.period || sheet.sheetName;
+      document.getElementById("reportSubtitle").textContent = `File: ${state.fileName} • ${sheet.title}`;
+
+      const hasSubUnits = sheet.records.some(r => r.isSubUnit);
+      document.getElementById("subUnitToggleWrap").style.display = hasSubUnits ? "inline-flex" : "none";
+
+      // Category pills active styling
+      document.querySelectorAll(".cat-pill").forEach(btn => {
+        const active = btn.dataset.cat === state.category;
+        btn.className = active
+          ? "cat-pill px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-900 text-white transition-colors"
+          : "cat-pill px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 transition-colors";
+      });
+
+      // Hide/show RFK-only columns
+      const isRfk = sheet.format === "RFK";
+      document.querySelectorAll(".col-rfk-only").forEach(el => {
+        el.style.display = isRfk ? "" : "none";
+      });
+    }
+
+    function renderKPIs(filtered) {
+      const sheet = getActiveSheetObj();
+      const isUnfiltered = !state.search && state.category === "ALL" && state.status === "ALL";
+      // Exclude sub-units from summation to prevent double-counting Sekretariat Daerah
+      const nonSub = filtered.filter(r => !r.isSubUnit);
+      const useSheetTotal = isUnfiltered && sheet.totalRow && nonSub.length === sheet.records.filter(r => !r.isSubUnit).length;
+
+      const totalPagu = useSheetTotal ? sheet.totalRow.pagu : nonSub.reduce((s, r) => s + r.pagu, 0);
+      const totalReal = useSheetTotal ? sheet.totalRow.realSd : nonSub.reduce((s, r) => s + r.realSd, 0);
+      const totalSisa = useSheetTotal ? sheet.totalRow.sisa : nonSub.reduce((s, r) => s + r.sisa, 0);
+      const totalIni = useSheetTotal && sheet.totalRow.realIni !== undefined
+        ? sheet.totalRow.realIni
+        : nonSub.reduce((s, r) => s + (r.realIni || 0), 0);
+
+      const pctKeu = totalPagu > 0 ? (totalReal / totalPagu) * 100 : 0;
+      const pctSisa = totalPagu > 0 ? (totalSisa / totalPagu) * 100 : 0;
+
+      document.getElementById("kpiPaguShort").textContent = formatRupiahShort(totalPagu);
+      document.getElementById("kpiPaguFull").textContent = formatRupiahFull(totalPagu);
+      document.getElementById("kpiCount").textContent = `${nonSub.length} OPD`;
+
+      document.getElementById("kpiRealShort").textContent = formatRupiahShort(totalReal);
+      document.getElementById("kpiRealFull").textContent = formatRupiahFull(totalReal);
+      document.getElementById("kpiPctKeuBadge").textContent = formatPct(pctKeu);
+      document.getElementById("kpiKeuBar").style.width = `${Math.min(100, Math.max(0, pctKeu))}%`;
+      document.getElementById("kpiBulanIni").textContent = sheet.format === "RFK"
+        ? `Bulan ini: ${formatRupiahShort(totalIni)}`
+        : "Format BPKAD (akumulasi)";
+
+      document.getElementById("kpiSisaShort").textContent = formatRupiahShort(totalSisa);
+      document.getElementById("kpiSisaFull").textContent = formatRupiahFull(totalSisa);
+      document.getElementById("kpiPctSisaBadge").textContent = formatPct(pctSisa);
+
+      const lowCount = nonSub.filter(r => r.pctKeu < 50).length;
+      const highCount = nonSub.filter(r => r.pctKeu >= 75).length;
+      document.getElementById("kpiLowCount").textContent = `${lowCount} OPD`;
+      document.getElementById("kpiHighCount").textContent = `Serapan ≥ 75%: ${highCount} OPD`;
+
+      if (sheet.format === "RFK") {
+        let avgFisik = 0;
+        if (useSheetTotal && sheet.totalRow.pctFisik !== null) {
+          avgFisik = sheet.totalRow.pctFisik;
+        } else if (nonSub.length > 0) {
+          avgFisik = nonSub.reduce((s, r) => s + (r.pctFisik || 0), 0) / nonSub.length;
+        }
+        const deviasi = avgFisik - pctKeu;
+        document.getElementById("kpiFisikVal").textContent = formatPct(avgFisik);
+        document.getElementById("kpiDeviasiBadge").textContent = `Selisih: ${deviasi >= 0 ? "+" : ""}${deviasi.toFixed(2).replace(".", ",")}%`;
+        document.getElementById("kpiFisikBar").style.width = `${Math.min(100, Math.max(0, avgFisik))}%`;
+        document.getElementById("kpiFisikSub").textContent = "Capaian fisik vs keuangan";
+      } else {
+        document.getElementById("kpiFisikVal").textContent = "N/A";
+        document.getElementById("kpiDeviasiBadge").textContent = "Data BPKAD";
+        document.getElementById("kpiFisikBar").style.width = "0%";
+        document.getElementById("kpiFisikSub").textContent = "Tidak tersedia di sheet BPKAD";
+      }
+    }
+
+    function renderCharts(filtered) {
+      const sheet = getActiveSheetObj();
+      const nonSub = filtered.filter(r => !r.isSubUnit);
+
+      // 1. Top 10 Pagu vs Realisasi
+      const top10Pagu = nonSub.slice().sort((a, b) => b.pagu - a.pagu).slice(0, 10);
+      const labels1 = top10Pagu.map(r => r.organisasi.length > 26 ? r.organisasi.slice(0, 24) + "…" : r.organisasi);
+      const dataPagu1 = top10Pagu.map(r => +(r.pagu / 1e9).toFixed(2));
+      const dataReal1 = top10Pagu.map(r => +(r.realSd / 1e9).toFixed(2));
+
+      if (charts.topPagu) charts.topPagu.destroy();
+      charts.topPagu = new Chart(document.getElementById("chartTopPagu"), {
+        type: "bar",
+        data: {
+          labels: labels1,
+          datasets: [
+            { label: "Pagu (Miliar Rp)", data: dataPagu1, backgroundColor: "#cbd5e1", borderRadius: 4 },
+            { label: "Realisasi (Miliar Rp)", data: dataReal1, backgroundColor: "#2563eb", borderRadius: 4 }
+          ]
+        },
+        options: {
+          indexAxis: "y",
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { position: "bottom", labels: { boxWidth: 12, font: { size: 11 } } },
+            tooltip: {
+              callbacks: {
+                label: ctx => `${ctx.dataset.label}: Rp ${ctx.parsed.x.toLocaleString("id-ID")} M`
+              }
+            }
+          },
+          scales: {
+            x: { grid: { color: "#f1f5f9" }, ticks: { font: { size: 11 } } },
+            y: { grid: { display: false }, ticks: { font: { size: 10 } } }
+          }
+        }
+      });
+
+      // 2. % Keuangan vs % Fisik
+      const sortedPct = nonSub.slice().sort((a, b) =>
+        state.pctChartMode === "TOP" ? b.pctKeu - a.pctKeu : a.pctKeu - b.pctKeu
+      ).slice(0, 10);
+      const labels2 = sortedPct.map(r => r.organisasi.length > 22 ? r.organisasi.slice(0, 20) + "…" : r.organisasi);
+      const datasets2 = [
+        { label: "% Keuangan", data: sortedPct.map(r => r.pctKeu), backgroundColor: "#10b981", borderRadius: 4 }
+      ];
+      if (sheet.format === "RFK") {
+        datasets2.push({ label: "% Fisik", data: sortedPct.map(r => r.pctFisik || 0), backgroundColor: "#6366f1", borderRadius: 4 });
+      }
+
+      if (charts.pctCompare) charts.pctCompare.destroy();
+      charts.pctCompare = new Chart(document.getElementById("chartPctCompare"), {
+        type: "bar",
+        data: { labels: labels2, datasets: datasets2 },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { position: "bottom", labels: { boxWidth: 12, font: { size: 11 } } },
+            tooltip: { callbacks: { label: ctx => `${ctx.dataset.label}: ${ctx.parsed.y}%` } }
+          },
+          scales: {
+            y: { max: 100, beginAtZero: true, grid: { color: "#f1f5f9" }, ticks: { callback: v => v + "%" } },
+            x: { grid: { display: false }, ticks: { font: { size: 10 }, maxRotation: 35, minRotation: 20 } }
+          }
+        }
+      });
+
+      // 3. Doughnut Kategori OPD
+      const catMap = {};
+      for (const r of nonSub) {
+        catMap[r.kategori] = (catMap[r.kategori] || 0) + r.pagu;
+      }
+      const catLabels = Object.keys(catMap);
+      const catValues = catLabels.map(k => +(catMap[k] / 1e9).toFixed(2));
+
+      if (charts.category) charts.category.destroy();
+      charts.category = new Chart(document.getElementById("chartCategory"), {
+        type: "doughnut",
+        data: {
+          labels: catLabels,
+          datasets: [{
+            data: catValues,
+            backgroundColor: ["#2563eb", "#10b981", "#f59e0b", "#6366f1", "#ec4899"],
+            borderWidth: 2,
+            borderColor: "#ffffff"
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          cutout: "62%",
+          plugins: {
+            legend: { position: "right", labels: { boxWidth: 12, font: { size: 11 } } },
+            tooltip: {
+              callbacks: {
+                label: ctx => `${ctx.label}: Rp ${ctx.parsed.toLocaleString("id-ID")} M`
+              }
+            }
+          }
+        }
+      });
+
+      // 4. Multi-Sheet Comparison
+      const sheetNames = Object.keys(state.sheets);
+      const msLabels = sheetNames.map(n => `${n} (${state.sheets[n].period})`);
+      const msPagu = sheetNames.map(n => {
+        const s = state.sheets[n];
+        const val = s.totalRow ? s.totalRow.pagu : s.records.filter(r => !r.isSubUnit).reduce((a, b) => a + b.pagu, 0);
+        return +(val / 1e12).toFixed(3);
+      });
+      const msReal = sheetNames.map(n => {
+        const s = state.sheets[n];
+        const val = s.totalRow ? s.totalRow.realSd : s.records.filter(r => !r.isSubUnit).reduce((a, b) => a + b.realSd, 0);
+        return +(val / 1e12).toFixed(3);
+      });
+
+      if (charts.multiSheet) charts.multiSheet.destroy();
+      charts.multiSheet = new Chart(document.getElementById("chartMultiSheet"), {
+        type: "bar",
+        data: {
+          labels: msLabels,
+          datasets: [
+            { label: "Total Pagu (Triliun Rp)", data: msPagu, backgroundColor: "#cbd5e1", borderRadius: 6 },
+            { label: "Total Realisasi (Triliun Rp)", data: msReal, backgroundColor: "#0ea5e9", borderRadius: 6 }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { position: "bottom", labels: { boxWidth: 12, font: { size: 11 } } },
+            tooltip: {
+              callbacks: {
+                label: ctx => `${ctx.dataset.label}: Rp ${ctx.parsed.y.toLocaleString("id-ID")} T`
+              }
+            }
+          },
+          scales: {
+            y: { beginAtZero: true, grid: { color: "#f1f5f9" }, ticks: { callback: v => "Rp " + v + " T" } },
+            x: { grid: { display: false }, ticks: { font: { size: 10 } } }
+          }
+        }
+      });
+    }
+
+    function renderTable(filtered) {
+      const sheet = getActiveSheetObj();
+      const sorted = getSortedRecords(filtered);
+      const tbody = document.getElementById("tableBody");
+      const isRfk = sheet.format === "RFK";
+
+      document.getElementById("tableCountBadge").textContent = `Menampilkan ${sorted.length} entitas`;
+
+      if (sorted.length === 0) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="8" class="px-6 py-10 text-center text-slate-500">
+              Tidak ada organisasi yang cocok dengan filter saat ini.
+            </td>
+          </tr>
+        `;
+        return;
+      }
+
+      tbody.innerHTML = sorted.map((r, idx) => {
+        const badgeClass = r.pctKeu >= 75
+          ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+          : r.pctKeu >= 50
+            ? "bg-amber-50 text-amber-700 border-amber-200"
+            : "bg-rose-50 text-rose-700 border-rose-200";
+        const barColor = r.pctKeu >= 75 ? "bg-emerald-500" : r.pctKeu >= 50 ? "bg-amber-500" : "bg-rose-500";
+        const rowBg = r.isSubUnit ? "bg-slate-50/70" : "hover:bg-blue-50/40";
+        const indent = r.isSubUnit ? "pl-6 text-slate-600" : "font-semibold text-slate-900";
+
+        return `
+          <tr class="${rowBg} cursor-pointer transition-colors opd-row" data-idx="${idx}">
+            <td class="px-4 py-3 text-xs text-slate-500 tabular-nums">${r.no !== null ? r.no : "↳"}</td>
+            <td class="px-4 py-3 ${indent}">
+              <div class="leading-snug">${escapeHtml(r.organisasi)}</div>
+              <div class="text-[11px] font-normal text-slate-400 mt-0.5">${escapeHtml(r.kategori)}${r.keterangan ? " • " + escapeHtml(r.keterangan) : ""}</div>
+            </td>
+            <td class="px-4 py-3 text-right tabular-nums text-slate-700 whitespace-nowrap">${formatRupiahFull(r.pagu)}</td>
+            <td class="px-4 py-3 text-right tabular-nums text-slate-600 whitespace-nowrap ${isRfk ? "" : "hidden"}">${formatRupiahFull(r.realIni)}</td>
+            <td class="px-4 py-3 text-right tabular-nums font-medium text-slate-900 whitespace-nowrap">${formatRupiahFull(r.realSd)}</td>
+            <td class="px-4 py-3 text-right tabular-nums text-slate-600 whitespace-nowrap">${formatRupiahFull(r.sisa)}</td>
+            <td class="px-4 py-3 text-right tabular-nums whitespace-nowrap">
+              <div class="inline-flex flex-col items-end gap-1">
+                <span class="px-2 py-0.5 rounded-full text-xs font-semibold border ${badgeClass}">${formatPct(r.pctKeu)}</span>
+                <div class="w-16 bg-slate-100 rounded-full h-1.5 overflow-hidden">
+                  <div class="${barColor} h-1.5 rounded-full" style="width:${Math.min(100, Math.max(0, r.pctKeu))}%"></div>
+                </div>
+              </div>
+            </td>
+            <td class="px-4 py-3 text-right tabular-nums font-medium text-indigo-700 whitespace-nowrap ${isRfk ? "" : "hidden"}">
+              ${formatPct(r.pctFisik)}
+            </td>
+          </tr>
+        `;
+      }).join("");
+
+      // Attach row click handlers
+      tbody.querySelectorAll(".opd-row").forEach(tr => {
+        tr.addEventListener("click", () => {
+          const item = sorted[Number(tr.dataset.idx)];
+          if (item) openDetailModal(item);
+        });
+      });
+    }
+
+    function openDetailModal(item) {
+      const sheet = getActiveSheetObj();
+      document.getElementById("modalCategory").textContent = `${item.kategori} • ${sheet.sheetName}`;
+      document.getElementById("modalTitle").textContent = item.organisasi;
+
+      // Cross-sheet history for same organization
+      const normalizedTarget = item.organisasi.toUpperCase().replace(/[^A-Z0-9]/g, "");
+      const historyRows = Object.keys(state.sheets).map(sName => {
+        const sObj = state.sheets[sName];
+        const match = sObj.records.find(x => x.organisasi.toUpperCase().replace(/[^A-Z0-9]/g, "") === normalizedTarget);
+        if (!match) return null;
+        return { sheetName: sName, period: sObj.period, ...match };
+      }).filter(Boolean);
+
+      // Sub-units if Sekretariat Daerah
+      const isSetda = item.organisasi.toUpperCase() === "SEKRETARIAT DAERAH";
+      const subUnits = isSetda ? sheet.records.filter(r => r.isSubUnit) : [];
+
+      let html = `
+        <div class="grid grid-cols-2 sm:grid-cols-3 gap-3">
+          <div class="bg-slate-50 p-3 rounded-xl border border-slate-200">
+            <div class="text-xs text-slate-500">Pagu Anggaran</div>
+            <div class="font-bold text-slate-900 mt-0.5 tabular-nums">${formatRupiahFull(item.pagu)}</div>
+          </div>
+          <div class="bg-emerald-50 p-3 rounded-xl border border-emerald-200">
+            <div class="text-xs text-emerald-700">Realisasi s.d.</div>
+            <div class="font-bold text-emerald-900 mt-0.5 tabular-nums">${formatRupiahFull(item.realSd)}</div>
+          </div>
+          <div class="bg-amber-50 p-3 rounded-xl border border-amber-200 col-span-2 sm:col-span-1">
+            <div class="text-xs text-amber-700">Sisa Anggaran</div>
+            <div class="font-bold text-amber-900 mt-0.5 tabular-nums">${formatRupiahFull(item.sisa)}</div>
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div class="p-3 rounded-xl border border-slate-200 flex items-center justify-between">
+            <span class="text-xs text-slate-500">Serapan Keuangan</span>
+            <span class="font-bold text-slate-900 tabular-nums">${formatPct(item.pctKeu)}</span>
+          </div>
+          <div class="p-3 rounded-xl border border-slate-200 flex items-center justify-between">
+            <span class="text-xs text-slate-500">Realisasi Fisik</span>
+            <span class="font-bold text-indigo-700 tabular-nums">${formatPct(item.pctFisik)}</span>
+          </div>
+        </div>
+      `;
+
+      if (historyRows.length > 1) {
+        html += `
+          <div>
+            <h4 class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">Perbandingan Antar Sheet / Periode</h4>
+            <div class="border border-slate-200 rounded-xl overflow-hidden">
+              <table class="w-full text-xs text-left">
+                <thead class="bg-slate-50 text-slate-600">
+                  <tr>
+                    <th class="px-3 py-2">Sheet / Periode</th>
+                    <th class="px-3 py-2 text-right">Pagu</th>
+                    <th class="px-3 py-2 text-right">Realisasi</th>
+                    <th class="px-3 py-2 text-right">% Keu</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                  ${historyRows.map(h => `
+                    <tr>
+                      <td class="px-3 py-2 font-medium text-slate-800">${escapeHtml(h.sheetName)} <span class="text-slate-400">(${escapeHtml(h.period)})</span></td>
+                      <td class="px-3 py-2 text-right tabular-nums">${formatRupiahShort(h.pagu)}</td>
+                      <td class="px-3 py-2 text-right tabular-nums">${formatRupiahShort(h.realSd)}</td>
+                      <td class="px-3 py-2 text-right font-semibold tabular-nums">${formatPct(h.pctKeu)}</td>
+                    </tr>
+                  `).join("")}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        `;
+      }
+
+      if (subUnits.length > 0) {
+        html += `
+          <div>
+            <h4 class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">Rincian ${subUnits.length} Bagian Sekretariat Daerah</h4>
+            <div class="border border-slate-200 rounded-xl overflow-hidden">
+              <table class="w-full text-xs text-left">
+                <thead class="bg-slate-50 text-slate-600">
+                  <tr>
+                    <th class="px-3 py-2">Bagian</th>
+                    <th class="px-3 py-2 text-right">Pagu</th>
+                    <th class="px-3 py-2 text-right">Realisasi</th>
+                    <th class="px-3 py-2 text-right">% Keu</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                  ${subUnits.map(su => `
+                    <tr>
+                      <td class="px-3 py-2 font-medium text-slate-800">${escapeHtml(su.organisasi)}</td>
+                      <td class="px-3 py-2 text-right tabular-nums">${formatRupiahShort(su.pagu)}</td>
+                      <td class="px-3 py-2 text-right tabular-nums">${formatRupiahShort(su.realSd)}</td>
+                      <td class="px-3 py-2 text-right font-semibold tabular-nums">${formatPct(su.pctKeu)}</td>
+                    </tr>
+                  `).join("")}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        `;
+      }
+
+      document.getElementById("modalBody").innerHTML = html;
+      document.getElementById("detailModal").classList.remove("hidden");
+    }
+
+    function openSerapanListModal(tier) {
+      const sheet = getActiveSheetObj();
+      const nonSub = getFilteredRecords().filter(r => !r.isSubUnit);
+      const isLow = tier === "LOW";
+      const list = nonSub
+        .filter(r => isLow ? r.pctKeu < 50 : r.pctKeu >= 75)
+        .sort((a, b) => isLow ? a.pctKeu - b.pctKeu : b.pctKeu - a.pctKeu);
+
+      const isRfk = sheet.format === "RFK";
+      const sumPagu = list.reduce((a, b) => a + b.pagu, 0);
+      const sumReal = list.reduce((a, b) => a + b.realSd, 0);
+      const sumSisa = list.reduce((a, b) => a + b.sisa, 0);
+
+      document.getElementById("modalCategory").textContent = `${sheet.sheetName} • ${sheet.period}`;
+      document.getElementById("modalTitle").textContent = isLow
+        ? `OPD Serapan < 50% (${list.length} OPD)`
+        : `OPD Serapan ≥ 75% (${list.length} OPD)`;
+
+      const accentClass = isLow
+        ? "bg-rose-50 border-rose-200 text-rose-700"
+        : "bg-emerald-50 border-emerald-200 text-emerald-700";
+
+      let html = `
+        <div class="grid grid-cols-3 gap-2.5">
+          <div class="bg-slate-50 p-3 rounded-xl border border-slate-200">
+            <div class="text-[11px] text-slate-500">Total Pagu</div>
+            <div class="font-bold text-slate-900 mt-0.5 tabular-nums text-xs sm:text-sm">${formatRupiahShort(sumPagu)}</div>
+          </div>
+          <div class="bg-slate-50 p-3 rounded-xl border border-slate-200">
+            <div class="text-[11px] text-slate-500">Total Realisasi</div>
+            <div class="font-bold text-slate-900 mt-0.5 tabular-nums text-xs sm:text-sm">${formatRupiahShort(sumReal)}</div>
+          </div>
+          <div class="bg-slate-50 p-3 rounded-xl border border-slate-200">
+            <div class="text-[11px] text-slate-500">Total Sisa</div>
+            <div class="font-bold text-slate-900 mt-0.5 tabular-nums text-xs sm:text-sm">${formatRupiahShort(sumSisa)}</div>
+          </div>
+        </div>
+      `;
+
+      if (list.length === 0) {
+        html += `<div class="text-center py-8 text-slate-500 text-xs">Tidak ada OPD pada kategori ini untuk filter yang sedang aktif.</div>`;
+      } else {
+        html += `
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs text-slate-500">Klik baris OPD untuk melihat detail &amp; perbandingan antar periode.</span>
+            <button id="applyTierFilterBtn" type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-900 hover:bg-slate-800 text-white shrink-0 transition-colors">
+              Filter Tabel Utama
+            </button>
+          </div>
+          <div class="border border-slate-200 rounded-xl overflow-hidden">
+            <table class="w-full text-xs text-left">
+              <thead class="bg-slate-50 text-slate-600">
+                <tr>
+                  <th class="px-3 py-2 w-8">#</th>
+                  <th class="px-3 py-2">Organisasi / OPD</th>
+                  <th class="px-3 py-2 text-right">Pagu</th>
+                  <th class="px-3 py-2 text-right">Sisa</th>
+                  <th class="px-3 py-2 text-right">% Keu</th>
+                  ${isRfk ? '<th class="px-3 py-2 text-right">% Fisik</th>' : ""}
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100">
+                ${list.map((r, i) => `
+                  <tr class="hover:bg-blue-50/60 cursor-pointer serapan-opd-row transition-colors" data-org="${escapeHtml(r.organisasi)}">
+                    <td class="px-3 py-2 text-slate-400 tabular-nums">${i + 1}</td>
+                    <td class="px-3 py-2 font-semibold text-slate-800">${escapeHtml(r.organisasi)}</td>
+                    <td class="px-3 py-2 text-right tabular-nums text-slate-600 whitespace-nowrap">${formatRupiahShort(r.pagu)}</td>
+                    <td class="px-3 py-2 text-right tabular-nums text-slate-600 whitespace-nowrap">${formatRupiahShort(r.sisa)}</td>
+                    <td class="px-3 py-2 text-right whitespace-nowrap">
+                      <span class="px-2 py-0.5 rounded-full font-bold border ${accentClass} tabular-nums">${formatPct(r.pctKeu)}</span>
+                    </td>
+                    ${isRfk ? `<td class="px-3 py-2 text-right tabular-nums font-medium text-indigo-700 whitespace-nowrap">${formatPct(r.pctFisik)}</td>` : ""}
+                  </tr>
+                `).join("")}
+              </tbody>
+            </table>
+          </div>
+        `;
+      }
+
+      const body = document.getElementById("modalBody");
+      body.innerHTML = html;
+      document.getElementById("detailModal").classList.remove("hidden");
+
+      const filterBtn = document.getElementById("applyTierFilterBtn");
+      if (filterBtn) {
+        filterBtn.addEventListener("click", () => {
+          state.status = isLow ? "LOW" : "HIGH";
+          document.getElementById("statusSelect").value = state.status;
+          document.getElementById("detailModal").classList.add("hidden");
+          renderAll();
+          document.getElementById("tableBody").scrollIntoView({ behavior: "smooth", block: "center" });
+        });
+      }
+
+      body.querySelectorAll(".serapan-opd-row").forEach(tr => {
+        tr.addEventListener("click", () => {
+          const match = sheet.records.find(x => x.organisasi === tr.dataset.org);
+          if (match) openDetailModal(match);
+        });
+      });
+    }
+
+    function exportFilteredCsv() {
+      const filtered = getSortedRecords(getFilteredRecords());
+      if (filtered.length === 0) {
+        showToast("Tidak ada data untuk diekspor.", "error");
+        return;
+      }
+      const headers = ["No", "Organisasi", "Kategori", "Pagu Anggaran", "Bulan Lalu", "Bulan Ini", "Realisasi sd Bulan Ini", "Sisa Anggaran", "% Keu", "% Fisik"];
+      const csvRows = [headers.join(",")];
+      for (const r of filtered) {
+        csvRows.push([
+          r.no ?? "",
+          `"${String(r.organisasi).replace(/"/g, '""')}"`,
+          `"${r.kategori}"`,
+          r.pagu,
+          r.realLalu,
+          r.realIni,
+          r.realSd,
+          r.sisa,
+          r.pctKeu,
+          r.pctFisik ?? ""
+        ].join(","));
+      }
+      const blob = new Blob([csvRows.join("\n")], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `export_${state.activeSheet.replace(/\s+/g, "_")}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      showToast("File CSV berhasil diunduh.", "success");
+    }
+
+    function renderExecutiveBrief(filtered) {
+      const sheet = getActiveSheetObj();
+      const nonSub = filtered.filter(r => !r.isSubUnit);
+      const isUnfiltered = !state.search && state.category === "ALL" && state.status === "ALL";
+      const useSheetTotal = isUnfiltered && sheet.totalRow && nonSub.length === sheet.records.filter(r => !r.isSubUnit).length;
+
+      const totalPagu = useSheetTotal ? sheet.totalRow.pagu : nonSub.reduce((s, r) => s + r.pagu, 0);
+      const totalReal = useSheetTotal ? sheet.totalRow.realSd : nonSub.reduce((s, r) => s + r.realSd, 0);
+      const totalSisa = useSheetTotal ? sheet.totalRow.sisa : nonSub.reduce((s, r) => s + r.sisa, 0);
+      const pctKeu = totalPagu > 0 ? (totalReal / totalPagu) * 100 : 0;
+      const gapTarget = pctKeu - state.targetPct;
+      const needToTarget = Math.max(0, (totalPagu * (state.targetPct / 100)) - totalReal);
+
+      // Overall badge
+      const badge = document.getElementById("execOverallBadge");
+      const dot = document.getElementById("execStatusDot");
+      if (gapTarget >= 0) {
+        badge.className = "inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-200 self-start sm:self-auto";
+        badge.textContent = `On Track (+${gapTarget.toFixed(1).replace(".", ",")}% vs Target ${state.targetPct}%)`;
+        dot.className = "w-2.5 h-2.5 rounded-full bg-emerald-500";
+      } else if (gapTarget >= -15) {
+        badge.className = "inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800 border border-amber-200 self-start sm:self-auto";
+        badge.textContent = `Perlu Akselerasi (${gapTarget.toFixed(1).replace(".", ",")}% vs Target ${state.targetPct}%)`;
+        dot.className = "w-2.5 h-2.5 rounded-full bg-amber-500 animate-pulse";
+      } else {
+        badge.className = "inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-rose-100 text-rose-800 border border-rose-200 self-start sm:self-auto";
+        badge.textContent = `Perhatian Khusus (${gapTarget.toFixed(1).replace(".", ",")}% vs Target ${state.targetPct}%)`;
+        dot.className = "w-2.5 h-2.5 rounded-full bg-rose-500 animate-pulse";
+      }
+
+      // Top 3 Sisa Anggaran
+      const topSisa = nonSub.slice().sort((a, b) => b.sisa - a.sisa).slice(0, 3);
+      const topSisaSum = topSisa.reduce((s, r) => s + r.sisa, 0);
+      const topSisaShare = totalSisa > 0 ? (topSisaSum / totalSisa) * 100 : 0;
+
+      // Card 2: Target & Best Performers
+      const belowTargetCount = nonSub.filter(r => r.pctKeu < state.targetPct).length;
+      const topPerf = nonSub.slice().sort((a, b) => b.pctKeu - a.pctKeu).slice(0, 2);
+
+      const grid = document.getElementById("execBriefGrid");
+      grid.innerHTML = `
+        <div class="rounded-xl border border-slate-200 bg-slate-50/60 p-4 flex flex-col justify-between">
+          <div>
+            <div class="flex items-center justify-between gap-2 mb-2">
+              <span class="text-xs font-bold uppercase tracking-wider text-amber-700">1. Konsentrasi Sisa Anggaran</span>
+              <span class="text-[11px] font-semibold px-2 py-0.5 rounded bg-amber-100 text-amber-800">${topSisaShare.toFixed(0)}% dari total sisa</span>
+            </div>
+            <p class="text-xs text-slate-600 mb-3">3 OPD berikut memegang <strong>${formatRupiahShort(topSisaSum)}</strong> sisa anggaran yang perlu didorong penyerapannya:</p>
+            <div class="space-y-1.5">
+              ${topSisa.map(r => `
+                <button type="button" class="exec-opd-btn w-full text-left px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 hover:border-blue-400 flex items-center justify-between gap-2 text-xs transition-colors" data-org="${escapeHtml(r.organisasi)}">
+                  <span class="font-semibold text-slate-800 truncate">${escapeHtml(r.organisasi)}</span>
+                  <span class="font-bold text-amber-700 shrink-0 tabular-nums">${formatRupiahShort(r.sisa)}</span>
+                </button>
+              `).join("")}
+            </div>
+          </div>
+        </div>
+
+        <div class="rounded-xl border border-slate-200 bg-slate-50/60 p-4 flex flex-col justify-between">
+          <div>
+            <div class="flex items-center justify-between gap-2 mb-2">
+              <span class="text-xs font-bold uppercase tracking-wider text-emerald-700">2. Pencapaian Target (${state.targetPct}%)</span>
+              <span class="text-[11px] font-semibold px-2 py-0.5 rounded bg-rose-100 text-rose-700">${belowTargetCount} OPD &lt; target</span>
+            </div>
+            <p class="text-xs text-slate-600 mb-3">
+              ${needToTarget > 0
+                ? `Dibutuhkan tambahan realisasi <strong>${formatRupiahShort(needToTarget)}</strong> untuk mencapai target ${state.targetPct}%.`
+                : `Target serapan ${state.targetPct}% telah terlampaui dengan kinerja terbaik:`}
+            </p>
+            <div class="space-y-1.5">
+              ${topPerf.map(r => `
+                <button type="button" class="exec-opd-btn w-full text-left px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 hover:border-blue-400 flex items-center justify-between gap-2 text-xs transition-colors" data-org="${escapeHtml(r.organisasi)}">
+                  <span class="font-semibold text-slate-800 truncate">★ ${escapeHtml(r.organisasi)}</span>
+                  <span class="font-bold text-emerald-700 shrink-0 tabular-nums">${formatPct(r.pctKeu)}</span>
+                </button>
+              `).join("")}
+            </div>
+          </div>
+        </div>
+      `;
+
+      grid.querySelectorAll(".exec-opd-btn").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const match = sheet.records.find(r => r.organisasi === btn.dataset.org);
+          if (match) openDetailModal(match);
+        });
+      });
+    }
+
+    function renderWatchlist(filtered) {
+      const sheet = getActiveSheetObj();
+      const nonSub = filtered.filter(r => !r.isSubUnit);
+
+      document.querySelectorAll(".wl-tab").forEach(btn => {
+        const active = btn.dataset.tab === state.watchlistTab;
+        btn.className = active
+          ? "wl-tab px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-900 text-white transition-colors"
+          : "wl-tab px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 text-slate-700 hover:bg-slate-200 transition-colors";
+      });
+
+      let items = [];
+      if (state.watchlistTab === "SISA") {
+        items = nonSub.slice().sort((a, b) => b.sisa - a.sisa).slice(0, 6);
+      } else if (state.watchlistTab === "GAP") {
+        if (sheet.format === "RFK") {
+          items = nonSub
+            .map(r => ({ ...r, gap: (r.pctFisik || 0) - r.pctKeu }))
+            .sort((a, b) => b.gap - a.gap)
+            .slice(0, 6);
+        } else {
+          items = nonSub.slice().sort((a, b) => a.pctKeu - b.pctKeu).slice(0, 6);
+        }
+      } else {
+        items = nonSub.filter(r => r.pctKeu < state.targetPct).sort((a, b) => a.pctKeu - b.pctKeu).slice(0, 6);
+      }
+
+      const grid = document.getElementById("watchlistGrid");
+      if (items.length === 0) {
+        grid.innerHTML = `<div class="col-span-full text-center py-6 text-xs text-slate-500">Semua OPD pada filter ini telah memenuhi target ${state.targetPct}%.</div>`;
+        return;
+      }
+
+      grid.innerHTML = items.map(r => {
+        const isLow = r.pctKeu < 50;
+        const borderAccent = isLow ? "border-l-rose-500" : r.pctKeu < state.targetPct ? "border-l-amber-500" : "border-l-blue-500";
+        const metricLabel = state.watchlistTab === "SISA"
+          ? `Sisa: ${formatRupiahShort(r.sisa)}`
+          : state.watchlistTab === "GAP" && r.gap !== undefined
+            ? `Fisik ${formatPct(r.pctFisik)} vs Keu ${formatPct(r.pctKeu)}`
+            : `Realisasi: ${formatPct(r.pctKeu)} (Target ${state.targetPct}%)`;
+
+        return `
+          <button type="button" class="wl-card text-left p-3.5 rounded-xl border border-slate-200 border-l-4 ${borderAccent} bg-white hover:bg-slate-50 transition-all shadow-2xs" data-org="${escapeHtml(r.organisasi)}">
+            <div class="flex items-start justify-between gap-2">
+              <div class="text-xs font-bold text-slate-900 line-clamp-1">${escapeHtml(r.organisasi)}</div>
+              <span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 shrink-0 tabular-nums">${formatPct(r.pctKeu)}</span>
+            </div>
+            <div class="text-xs font-semibold text-slate-700 mt-1.5 tabular-nums">${metricLabel}</div>
+            <div class="text-[11px] text-slate-400 mt-0.5 tabular-nums">Pagu: ${formatRupiahShort(r.pagu)}</div>
+          </button>
+        `;
+      }).join("");
+
+      grid.querySelectorAll(".wl-card").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const match = sheet.records.find(r => r.organisasi === btn.dataset.org);
+          if (match) openDetailModal(match);
+        });
+      });
+    }
+
+    function renderAll() {
+      renderHeaderAndControls();
+      const filtered = getFilteredRecords();
+      renderExecutiveBrief(filtered);
+      renderKPIs(filtered);
+      renderCharts(filtered);
+      renderWatchlist(filtered);
+      renderTable(filtered);
+      if (window.lucide) lucide.createIcons();
+    }
+
+    // =========================================================================
+    // 7. EVENT LISTENERS & INIT
+    // =========================================================================
+    window.addEventListener("DOMContentLoaded", () => {
+      loadFromStorage();
+      renderAll();
+
+      document.getElementById("sheetSelect").addEventListener("change", e => {
+        state.activeSheet = e.target.value;
+        saveToStorage();
+        renderAll();
+      });
+
+      document.getElementById("targetSelect").addEventListener("change", e => {
+        state.targetPct = Number(e.target.value) || 85;
+        renderExecutiveBrief(getFilteredRecords());
+        renderWatchlist(getFilteredRecords());
+      });
+
+      function captureChartImage(chartInstance) {
+        try {
+          if (chartInstance && typeof chartInstance.toBase64Image === "function") {
+            return chartInstance.toBase64Image("image/png", 1.0);
+          }
+        } catch (e) {}
+        return "";
+      }
+
+      function buildPrintableReportHtml() {
+        const sheet = getActiveSheetObj();
+        const filtered = getSortedRecords(getFilteredRecords());
+        const nonSub = filtered.filter(r => !r.isSubUnit);
+        const isRfk = sheet.format === "RFK";
+        const isUnfiltered = !state.search && state.category === "ALL" && state.status === "ALL";
+        const useSheetTotal = isUnfiltered && sheet.totalRow && nonSub.length === sheet.records.filter(r => !r.isSubUnit).length;
+
+        const totalPagu = useSheetTotal ? sheet.totalRow.pagu : nonSub.reduce((a, b) => a + b.pagu, 0);
+        const totalReal = useSheetTotal ? sheet.totalRow.realSd : nonSub.reduce((a, b) => a + b.realSd, 0);
+        const totalSisa = useSheetTotal ? sheet.totalRow.sisa : nonSub.reduce((a, b) => a + b.sisa, 0);
+        const totalIni = useSheetTotal && sheet.totalRow.realIni !== undefined
+          ? sheet.totalRow.realIni
+          : nonSub.reduce((a, b) => a + (b.realIni || 0), 0);
+        const pctKeu = totalPagu > 0 ? (totalReal / totalPagu) * 100 : 0;
+        const avgFisik = isRfk
+          ? (useSheetTotal && sheet.totalRow.pctFisik !== null
+            ? sheet.totalRow.pctFisik
+            : (nonSub.length > 0 ? nonSub.reduce((a, b) => a + (b.pctFisik || 0), 0) / nonSub.length : 0))
+          : null;
+
+        const includeCharts = document.getElementById("printOptCharts").checked;
+        const includeWatchlist = document.getElementById("printOptWatchlist").checked;
+        const includeTable = document.getElementById("printOptTable").checked;
+        const orientation = document.getElementById("printOptOrientation").value === "portrait" ? "portrait" : "landscape";
+
+        const gapTarget = pctKeu - state.targetPct;
+        const statusText = gapTarget >= 0
+          ? `On Track (+${gapTarget.toFixed(1).replace(".", ",")}% vs Target ${state.targetPct}%)`
+          : gapTarget >= -15
+            ? `Perlu Akselerasi (${gapTarget.toFixed(1).replace(".", ",")}% vs Target ${state.targetPct}%)`
+            : `Perhatian Khusus (${gapTarget.toFixed(1).replace(".", ",")}% vs Target ${state.targetPct}%)`;
+
+        const topSisa = nonSub.slice().sort((a, b) => b.sisa - a.sisa).slice(0, 3);
+        const topSisaSum = topSisa.reduce((a, b) => a + b.sisa, 0);
+        const topSisaShare = totalSisa > 0 ? (topSisaSum / totalSisa) * 100 : 0;
+        const belowTargetCount = nonSub.filter(r => r.pctKeu < state.targetPct).length;
+        const needToTarget = Math.max(0, (totalPagu * (state.targetPct / 100)) - totalReal);
+        const topPerf = nonSub.slice().sort((a, b) => b.pctKeu - a.pctKeu).slice(0, 3);
+
+        const imgTopPagu = includeCharts ? captureChartImage(charts.topPagu) : "";
+        const imgPct = includeCharts ? captureChartImage(charts.pctCompare) : "";
+        const imgCat = includeCharts ? captureChartImage(charts.category) : "";
+        const imgMs = includeCharts ? captureChartImage(charts.multiSheet) : "";
+
+        const wlHtml = includeWatchlist ? `
+          <div class="section">
+            <h2>Daftar Prioritas Perhatian Pimpinan (Sisa Anggaran Terbesar)</h2>
+            <div class="grid-3">
+              ${nonSub.slice().sort((a, b) => b.sisa - a.sisa).slice(0, 6).map(r => `
+                <div class="wl-card">
+                  <div class="wl-title">${escapeHtml(r.organisasi)}</div>
+                  <div class="wl-meta">Sisa: <strong>${formatRupiahShort(r.sisa)}</strong> &bull; Serapan: <strong>${formatPct(r.pctKeu)}</strong></div>
+                  <div class="wl-sub">Pagu: ${formatRupiahShort(r.pagu)}</div>
+                </div>
+              `).join("")}
+            </div>
+          </div>
+        ` : "";
+
+        const chartsHtml = includeCharts && (imgTopPagu || imgPct || imgCat || imgMs) ? `
+          <div class="section">
+            <h2>Visualisasi Kinerja Anggaran</h2>
+            <div class="grid-2">
+              ${imgTopPagu ? `<div class="chart-box"><h3>Top 10 Pagu vs Realisasi Keuangan</h3><img src="${imgTopPagu}" alt="Top 10 Pagu vs Realisasi" /></div>` : ""}
+              ${imgPct ? `<div class="chart-box"><h3>Capaian Persentase (%) per OPD</h3><img src="${imgPct}" alt="Capaian Persentase per OPD" /></div>` : ""}
+              ${imgCat ? `<div class="chart-box"><h3>Proporsi Pagu per Kategori OPD</h3><img src="${imgCat}" alt="Proporsi Pagu per Kategori" /></div>` : ""}
+              ${imgMs ? `<div class="chart-box"><h3>Perbandingan Antar Sheet / Periode</h3><img src="${imgMs}" alt="Perbandingan Antar Sheet" /></div>` : ""}
+            </div>
+          </div>
+        ` : "";
+
+        const tableHtml = includeTable ? `
+          <div class="section page-break-before">
+            <h2>Rincian Realisasi per Organisasi / OPD (${filtered.length} entitas)</h2>
+            <table>
+              <thead>
+                <tr>
+                  <th style="width:32px;">No</th>
+                  <th>Organisasi / OPD</th>
+                  <th class="right">Pagu Anggaran</th>
+                  ${isRfk ? '<th class="right">Bulan Ini</th>' : ""}
+                  <th class="right">Realisasi s.d.</th>
+                  <th class="right">Sisa Anggaran</th>
+                  <th class="right">% Keu</th>
+                  ${isRfk ? '<th class="right">% Fisik</th>' : ""}
+                </tr>
+              </thead>
+              <tbody>
+                ${filtered.map(r => `
+                  <tr class="${r.isSubUnit ? "sub-row" : ""}">
+                    <td>${r.no !== null ? r.no : "↳"}</td>
+                    <td>${r.isSubUnit ? "&nbsp;&nbsp;" : ""}${escapeHtml(r.organisasi)}</td>
+                    <td class="right num">${formatRupiahFull(r.pagu)}</td>
+                    ${isRfk ? `<td class="right num">${formatRupiahFull(r.realIni)}</td>` : ""}
+                    <td class="right num">${formatRupiahFull(r.realSd)}</td>
+                    <td class="right num">${formatRupiahFull(r.sisa)}</td>
+                    <td class="right num"><strong>${formatPct(r.pctKeu)}</strong></td>
+                    ${isRfk ? `<td class="right num">${formatPct(r.pctFisik)}</td>` : ""}
+                  </tr>
+                `).join("")}
+              </tbody>
+            </table>
+          </div>
+        ` : "";
+
+        const printedAt = new Date().toLocaleString("id-ID", { dateStyle: "long", timeStyle: "short" });
+
+        return `<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <title>Laporan Cetak RFK APBD - ${escapeHtml(sheet.sheetName)}</title>
+  <style>
+    @page { size: A4 ${orientation}; margin: 12mm; }
+    * { box-sizing: border-box; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; margin: 0; color: #0f172a; background: #f8fafc; font-size: 11px; line-height: 1.45; }
+    .toolbar { background: #0f172a; color: #fff; padding: 10px 18px; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+    .toolbar button { background: #2563eb; color: #fff; border: none; border-radius: 8px; padding: 8px 16px; font-weight: 600; cursor: pointer; font-size: 12px; }
+    .toolbar button:hover { background: #1d4ed8; }
+    .page { max-width: ${orientation === "landscape" ? "1120px" : "800px"}; margin: 16px auto; background: #fff; padding: 24px 28px; border: 1px solid #e2e8f0; border-radius: 12px; }
+    .header { border-bottom: 3px solid #0f172a; padding-bottom: 12px; margin-bottom: 16px; display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; }
+    .header h1 { margin: 0; font-size: 18px; color: #0f172a; }
+    .header .sub { margin-top: 4px; color: #475569; font-size: 11px; }
+    .badge { display: inline-block; padding: 4px 10px; border-radius: 999px; font-size: 10px; font-weight: 700; background: #fef3c7; color: #92400e; border: 1px solid #fcd34d; }
+    .section { margin-bottom: 18px; break-inside: avoid; }
+    .section h2 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; color: #1e293b; border-left: 4px solid #2563eb; padding-left: 8px; margin: 0 0 10px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+    .kpi { border: 1px solid #cbd5e1; border-radius: 8px; padding: 10px 12px; background: #f8fafc; }
+    .kpi .lbl { font-size: 9px; text-transform: uppercase; color: #64748b; font-weight: 700; }
+    .kpi .val { font-size: 16px; font-weight: 800; color: #0f172a; margin-top: 3px; font-variant-numeric: tabular-nums; }
+    .kpi .desc { font-size: 9.5px; color: #475569; margin-top: 2px; font-variant-numeric: tabular-nums; }
+    .brief-box { border: 1px solid #cbd5e1; border-radius: 8px; padding: 10px 12px; background: #fff; }
+    .brief-box h3 { margin: 0 0 6px; font-size: 11px; color: #0f172a; }
+    .brief-box ul { margin: 4px 0 0; padding-left: 16px; }
+    .brief-box li { margin-bottom: 2px; font-size: 10.5px; }
+    .wl-card { border: 1px solid #cbd5e1; border-left: 3px solid #f59e0b; border-radius: 6px; padding: 8px 10px; }
+    .wl-title { font-weight: 700; font-size: 10.5px; }
+    .wl-meta { font-size: 10px; color: #334155; margin-top: 2px; }
+    .wl-sub { font-size: 9.5px; color: #64748b; margin-top: 1px; }
+    .chart-box { border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px; break-inside: avoid; }
+    .chart-box h3 { margin: 0 0 6px; font-size: 10.5px; color: #334155; }
+    .chart-box img { width: 100%; height: auto; display: block; }
+    table { width: 100%; border-collapse: collapse; font-size: 9.5px; }
+    th, td { border: 1px solid #cbd5e1; padding: 5px 6px; text-align: left; }
+    th { background: #0f172a; color: #fff; font-weight: 600; font-size: 9px; text-transform: uppercase; }
+    tbody tr:nth-child(even) { background: #f8fafc; }
+    .sub-row { background: #f1f5f9 !important; color: #475569; }
+    .right { text-align: right; }
+    .num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .footer { margin-top: 14px; padding-top: 8px; border-top: 1px solid #e2e8f0; font-size: 9.5px; color: #64748b; display: flex; justify-content: space-between; }
+    @media print {
+      body { background: #fff; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      .toolbar { display: none !important; }
+      .page { max-width: 100%; margin: 0; padding: 0; border: none; border-radius: 0; }
+      .page-break-before { page-break-before: always; break-before: page; }
+      tr { break-inside: avoid; page-break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+  <div class="toolbar">
+    <span><strong>Laporan Siap Cetak:</strong> ${escapeHtml(sheet.sheetName)} &bull; ${escapeHtml(sheet.period)}</span>
+    <button onclick="window.print()">Cetak / Simpan sebagai PDF</button>
+  </div>
+  <div class="page">
+    <div class="header">
+      <div>
+        <h1>Laporan Eksekutif RFK &amp; Realisasi APBD</h1>
+        <div class="sub">${escapeHtml(sheet.title)} &bull; Periode: <strong>${escapeHtml(sheet.period)}</strong> &bull; Sumber: ${escapeHtml(state.fileName)}</div>
+      </div>
+      <span class="badge">${escapeHtml(statusText)}</span>
+    </div>
+
+    <div class="section">
+      <div class="grid-4">
+        <div class="kpi">
+          <div class="lbl">Total Pagu Anggaran</div>
+          <div class="val">${formatRupiahShort(totalPagu)}</div>
+          <div class="desc">${formatRupiahFull(totalPagu)} (${nonSub.length} OPD)</div>
+        </div>
+        <div class="kpi">
+          <div class="lbl">Realisasi Keuangan</div>
+          <div class="val">${formatRupiahShort(totalReal)} (${formatPct(pctKeu)})</div>
+          <div class="desc">${isRfk ? "Bulan ini: " + formatRupiahShort(totalIni) : formatRupiahFull(totalReal)}</div>
+        </div>
+        <div class="kpi">
+          <div class="lbl">Sisa Anggaran</div>
+          <div class="val">${formatRupiahShort(totalSisa)}</div>
+          <div class="desc">${formatRupiahFull(totalSisa)}</div>
+        </div>
+        <div class="kpi">
+          <div class="lbl">Realisasi Fisik</div>
+          <div class="val">${avgFisik !== null ? formatPct(avgFisik) : "N/A"}</div>
+          <div class="desc">${avgFisik !== null ? `Selisih vs Keu: ${(avgFisik - pctKeu >= 0 ? "+" : "")}${(avgFisik - pctKeu).toFixed(2).replace(".", ",")}%` : "Tidak tersedia di format BPKAD"}</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="section">
+      <h2>Ringkasan Eksekutif &amp; Rekomendasi Keputusan</h2>
+      <div class="grid-2">
+        <div class="brief-box">
+          <h3>1. Konsentrasi Sisa Anggaran (${topSisaShare.toFixed(0)}% dari total sisa)</h3>
+          <div>3 OPD berikut memegang <strong>${formatRupiahShort(topSisaSum)}</strong> sisa anggaran:</div>
+          <ul>
+            ${topSisa.map(r => `<li><strong>${escapeHtml(r.organisasi)}</strong>: ${formatRupiahShort(r.sisa)} (${formatPct(r.pctKeu)})</li>`).join("")}
+          </ul>
+        </div>
+        <div class="brief-box">
+          <h3>2. Pencapaian Target ${state.targetPct}% (${belowTargetCount} OPD di bawah target)</h3>
+          <div>${needToTarget > 0 ? `Tambahan realisasi dibutuhkan: <strong>${formatRupiahShort(needToTarget)}</strong>.` : `Target serapan ${state.targetPct}% telah terlampaui.`}</div>
+          <ul>
+            ${topPerf.map(r => `<li><strong>${escapeHtml(r.organisasi)}</strong>: ${formatPct(r.pctKeu)}</li>`).join("")}
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    ${wlHtml}
+    ${chartsHtml}
+    ${tableHtml}
+
+    <div class="footer">
+      <span>Dicetak pada: ${escapeHtml(printedAt)}</span>
+      <span>Target acuan pimpinan: ${state.targetPct}%</span>
+    </div>
+  </div>
+</body>
+</html>`;
+      }
+
+      document.getElementById("printBtn").addEventListener("click", () => {
+        document.getElementById("printModal").classList.remove("hidden");
+        if (window.lucide) lucide.createIcons();
+      });
+
+      document.getElementById("closePrintModalBtn").addEventListener("click", () => {
+        document.getElementById("printModal").classList.add("hidden");
+      });
+
+      document.getElementById("printModal").addEventListener("click", e => {
+        if (e.target.id === "printModal") {
+          document.getElementById("printModal").classList.add("hidden");
+        }
+      });
+
+      document.getElementById("directPrintBtn").addEventListener("click", () => {
+        document.getElementById("printModal").classList.add("hidden");
+        setTimeout(() => {
+          try {
+            window.print();
+          } catch (e) {
+            showToast("Browser membatasi cetak langsung. Gunakan tombol Unduh Siap Cetak (.html).", "error");
+          }
+        }, 120);
+      });
+
+      document.getElementById("downloadPrintableBtn").addEventListener("click", () => {
+        try {
+          const html = buildPrintableReportHtml();
+          const blob = new Blob([html], { type: "text/html;charset=utf-8;" });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a");
+          a.href = url;
+          a.download = `Laporan_Cetak_${state.activeSheet.replace(/[^a-zA-Z0-9_-]+/g, "_")}.html`;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+          document.getElementById("printModal").classList.add("hidden");
+          showToast("Laporan siap cetak (.html) berhasil diunduh. Buka file untuk cetak/simpan PDF.", "success");
+        } catch (err) {
+          console.error(err);
+          showToast("Gagal membuat file siap cetak.", "error");
+        }
+      });
+
+      document.querySelectorAll(".wl-tab").forEach(btn => {
+        btn.addEventListener("click", () => {
+          state.watchlistTab = btn.dataset.tab;
+          renderWatchlist(getFilteredRecords());
+        });
+      });
+
+      document.getElementById("searchInput").addEventListener("input", e => {
+        state.search = e.target.value;
+        renderAll();
+      });
+
+      document.querySelectorAll(".cat-pill").forEach(btn => {
+        btn.addEventListener("click", () => {
+          state.category = btn.dataset.cat;
+          renderAll();
+        });
+      });
+
+      document.getElementById("btnShowLowOpd").addEventListener("click", () => {
+        openSerapanListModal("LOW");
+      });
+
+      document.getElementById("btnShowHighOpd").addEventListener("click", () => {
+        openSerapanListModal("HIGH");
+      });
+
+      document.getElementById("statusSelect").addEventListener("change", e => {
+        state.status = e.target.value;
+        renderAll();
+      });
+
+      document.getElementById("showSubUnits").addEventListener("change", e => {
+        state.showSubUnits = e.target.checked;
+        renderAll();
+      });
+
+      document.getElementById("pctChartMode").addEventListener("change", e => {
+        state.pctChartMode = e.target.value;
+        renderCharts(getFilteredRecords());
+      });
+
+      document.querySelectorAll("th[data-sort]").forEach(th => {
+        th.addEventListener("click", () => {
+          const k = th.dataset.sort;
+          if (state.sortKey === k) {
+            state.sortDir = state.sortDir === "asc" ? "desc" : "asc";
+          } else {
+            state.sortKey = k;
+            state.sortDir = k === "organisasi" || k === "no" ? "asc" : "desc";
+          }
+          renderTable(getFilteredRecords());
+        });
+      });
+
+      // File upload & trigger
+      document.getElementById("fileInput").addEventListener("change", e => {
+        if (e.target.files && e.target.files[0]) {
+          handleFileUpload(e.target.files[0]);
+          e.target.value = "";
+        }
+      });
+      document.getElementById("triggerUploadBtn").addEventListener("click", () => {
+        document.getElementById("fileInput").click();
+      });
+      document.getElementById("dismissBannerBtn").addEventListener("click", () => {
+        document.getElementById("uploadBanner").classList.add("hidden");
+      });
+
+      // Export & Reset
+      document.getElementById("exportCsvBtn").addEventListener("click", exportFilteredCsv);
+      document.getElementById("resetBtn").addEventListener("click", () => {
+        state.fileName = DEFAULT_WORKBOOK_META.fileName;
+        state.sheets = structuredClone(DEFAULT_SHEETS);
+        state.activeSheet = DEFAULT_WORKBOOK_META.defaultSheet;
+        state.search = "";
+        state.category = "ALL";
+        state.status = "ALL";
+        state.showSubUnits = false;
+        document.getElementById("searchInput").value = "";
+        document.getElementById("statusSelect").value = "ALL";
+        document.getElementById("showSubUnits").checked = false;
+        try { localStorage.removeItem(STORAGE_KEY); } catch (e) {}
+        renderAll();
+        showToast("Data dikembalikan ke rekap_sementara sd Nov 2026.xlsx", "info");
+      });
+
+      // Modal close
+      document.getElementById("closeModalBtn").addEventListener("click", () => {
+        document.getElementById("detailModal").classList.add("hidden");
+      });
+      document.getElementById("detailModal").addEventListener("click", e => {
+        if (e.target.id === "detailModal") {
+          document.getElementById("detailModal").classList.add("hidden");
+        }
+      });
+
+      // Drag and drop anywhere
+      let dragCounter = 0;
+      const overlay = document.getElementById("dropOverlay");
+      window.addEventListener("dragenter", e => {
+        e.preventDefault();
+        dragCounter++;
+        overlay.classList.remove("hidden");
+      });
+      window.addEventListener("dragleave", e => {
+        e.preventDefault();
+        dragCounter--;
+        if (dragCounter <= 0) {
+          dragCounter = 0;
+          overlay.classList.add("hidden");
+        }
+      });
+      window.addEventListener("dragover", e => e.preventDefault());
+      window.addEventListener("drop", e => {
+        e.preventDefault();
+        dragCounter = 0;
+        overlay.classList.add("hidden");
+        if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]) {
+          handleFileUpload(e.dataTransfer.files[0]);
+        }
+      });
+    });
+  </script>
+</body>
+</html>
